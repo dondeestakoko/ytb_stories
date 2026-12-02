@@ -17,114 +17,157 @@ from src.config import (
 )
 
 
+class DialogueLine(BaseModel):
+    speaker: Literal["narrator", "hero", "sidekick"] = Field(
+        description="Who speaks this line: 'narrator' (playful Disney storyteller), 'hero' (energetic funny protagonist), or 'sidekick' (witty expressive best friend)."
+    )
+    text: str = Field(
+        description=(
+            "Punchy, funny, kid-friendly spoken English line (5 to 16 words). "
+            "Use lively cartoon banter, expressive exclamations, and super simple Age 4-8 words."
+        )
+    )
+    emotion: Literal["excited", "funny", "surprised", "curious", "proud", "dramatic"] = Field(
+        description="Vocal performance emotion used to tune cartoon voice pitch and energy."
+    )
+
+
 class StoryScene(BaseModel):
     scene_number: int = Field(
-        description="Scene index from 1 to 6 in chronological order."
+        description="Scene index from 1 to 8 in chronological order."
     )
-    narration: str = Field(
+    dialogue: List[DialogueLine] = Field(
         description=(
-            "English narration spoken during this scene (38 to 48 words). "
-            "MUST use very simple, clear Age 4-7 vocabulary and short 6-10 word sentences "
-            "so young children and beginners can understand every single word easily."
+            "2 to 3 short, snappy spoken lines for this scene (~22 to 36 words total per scene). "
+            "Include lively funny back-and-forth banter between the hero and sidekick, with brief "
+            "theatrical narrator setups when helpful!"
         )
     )
-    narration_fr: str = Field(
-        description=(
-            "French narration spoken during this scene (38 to 48 words). "
-            "MUST use very simple, natural, warm French for ages 4-7 with short 6-10 word "
-            "sentences and everyday words (phrases très simples et claires pour les enfants)."
-        )
+    sfx: Literal["boing", "pop", "whoosh", "ding", "giggle", "tada", "splash", "none"] = Field(
+        description="Classic cartoon sound effect accenting this scene's comedic beat or discovery."
     )
     visual_prompt: str = Field(
         description=(
-            "Detailed English image generation prompt for this scene. "
-            "MUST START with the unique action, pose, and specific setting detail of this scene "
-            "(so each of the 6 scenes looks visibly different), followed by the protagonist's "
-            "exact Character DNA (species, colors, and signature outfit)."
+            "Detailed English prompt for a 3D Disney/Pixar animated comedy movie frame. "
+            "MUST START with the unique comedic action, slapstick pose, exaggerated facial expression, "
+            "and specific setting detail of this scene (so all 8 scenes look dramatically different!), "
+            "followed by the exact visual appearance of the hero and/or sidekick."
         )
     )
-    camera_motion: Literal["zoom_in", "zoom_out", "pan_left", "pan_right"] = Field(
-        description="Suggested Ken Burns camera movement for this scene."
+    camera_motion: Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "comic_pop"] = Field(
+        description="Cartoon camera movement for this scene. Use 'comic_pop' for funny surprise reactions or punchlines!"
     )
+
+    @property
+    def narration(self) -> str:
+        return " ".join(line.text.strip() for line in self.dialogue if line.text.strip())
 
 
 class StoryPackage(BaseModel):
     title: str = Field(
-        description="Catchy, simple English YouTube video title (under 65 characters)."
+        description="Super catchy, fun Disney-cartoon-style English YouTube title (under 65 characters)."
     )
-    title_fr: str = Field(
-        description="Catchy, simple French YouTube video title (under 65 characters)."
+    educational_topic: str = Field(
+        description="Short label for the kid-friendly educational topic taught in this episode (e.g., 'How Rainbows Work', 'Why Bees Dance', 'Teamwork & Sharing', 'Gravity Made Fun')."
+    )
+    fun_fact: str = Field(
+        description="One cheerful, super simple educational takeaway sentence for kids (under 15 words), shown on the closing 'What Did We Learn?' banner."
     )
     moral: str = Field(
-        description="The core moral lesson of the story in one simple English sentence."
+        description="The core educational & life lesson of the episode in one simple upbeat English sentence."
     )
-    moral_fr: str = Field(
-        description="The core moral lesson of the story in one simple French sentence."
+    hero_name: str = Field(
+        description="Short, memorable cartoon name for the funny hero (e.g., 'Quackers', 'Zippy', 'Bongo')."
     )
-    character_visual_anchor: str = Field(
+    hero_visual_anchor: str = Field(
         description=(
-            "STRICT CHARACTER DNA SHEET used across all 6 scenes: exact character name, "
-            "exact species/appearance, exact fur/feather/skin color, eye color, and 1-2 "
-            "signature clothing items with fixed colors (e.g., 'Lumi, a tiny chubby white "
-            "arctic bunny with soft snowy fur, big round sapphire-blue eyes, rosy cheeks, "
-            "wearing a bright cherry-red knitted sweater with a gold star button')."
+            "STRICT CHARACTER DNA for the Hero (concise, ~20-28 words): exact species, body shape, "
+            "vivid colors, big expressive Disney eyes, and 1 signature outfit/prop "
+            "(e.g., 'Zippy, a bouncy bright-orange cartoon squirrel with fluffy tail, huge expressive amber eyes, "
+            "wearing a shiny red bow tie and tiny aviator goggles')."
+        )
+    )
+    sidekick_name: str = Field(
+        description="Short, memorable cartoon name for the witty sidekick (e.g., 'Shelly', 'Professor Puddles', 'Mochi')."
+    )
+    sidekick_visual_anchor: str = Field(
+        description=(
+            "STRICT CHARACTER DNA for the Sidekick (concise, ~20-28 words): contrasting species, "
+            "distinct colors, big expressive Disney eyes, and 1 signature outfit/prop "
+            "(e.g., 'Barnaby, a chubby green cartoon turtle with oversized round blue glasses "
+            "and a tiny yellow detective cap')."
         )
     )
     world_visual_anchor: str = Field(
         description=(
-            "STRICT ENVIRONMENT & LIGHTING DNA used across all 6 scenes so the background "
-            "color palette and mood stay consistent (e.g., 'a sunlit pastel meadow with "
-            "glowing lavender flowers, soft golden-hour sunlight, and mint-green hills')."
+            "STRICT WORLD & LIGHTING DNA used across all 8 scenes (concise, ~18-24 words): "
+            "bright, colorful Disney/Pixar comedy setting with crisp sunny daylight lighting "
+            "(e.g., 'bright sunny Toonville backyard park with colorful wooden treehouse, blooming flowers, and blue sky')."
         )
     )
     scenes: List[StoryScene] = Field(
-        description="Exactly 6 chronological scenes forming a complete, simple ~250-word story."
+        description="Exactly 8 chronological cartoon scenes forming a hilarious, educational ~210-260 word mini-episode."
     )
     youtube_description: str = Field(
-        description="Engaging English YouTube video description with story summary and moral."
-    )
-    youtube_description_fr: str = Field(
-        description="Engaging French YouTube video description with story summary and moral."
+        description="Fun, upbeat English YouTube video description highlighting the comedy, characters, and what kids will learn."
     )
     youtube_tags: List[str] = Field(
-        description="10 to 15 relevant English SEO tags for YouTube (e.g., bedtime story, moral stories, animated fable, storytime)."
-    )
-    youtube_tags_fr: List[str] = Field(
-        description="10 to 15 relevant French SEO tags for YouTube (e.g., histoire pour dormir, conte moral, fable animée, histoire du soir)."
+        description="10 to 15 relevant English SEO tags (e.g., funny kids cartoon, disney style animation, educational stories for kids, kids learning, cartoon comedy)."
     )
     tiktok_caption: str = Field(
-        description="Short English TikTok caption with 5-8 hashtags (under 280 chars)."
+        description="Playful English TikTok caption with 5-8 hashtags (under 280 chars)."
     )
-    tiktok_caption_fr: str = Field(
-        description="Short French TikTok caption with 5-8 hashtags (under 280 chars)."
-    )
+
+    @property
+    def character_visual_anchor(self) -> str:
+        return f"{self.hero_visual_anchor}; {self.sidekick_visual_anchor}"
 
     @property
     def full_story_text(self) -> str:
-        return "\n\n".join(scene.narration.strip() for scene in self.scenes)
+        lines: List[str] = []
+        for scene in self.scenes:
+            for d in scene.dialogue:
+                label = (
+                    self.hero_name
+                    if d.speaker == "hero"
+                    else self.sidekick_name
+                    if d.speaker == "sidekick"
+                    else "Narrator"
+                )
+                lines.append(f"{label}: {d.text.strip()}")
+        return "\n".join(lines)
 
-    @property
-    def full_story_text_fr(self) -> str:
-        return "\n\n".join(scene.narration_fr.strip() for scene in self.scenes)
 
+SYSTEM_INSTRUCTION = """You are a top Disney / Pixar children's cartoon comedy writer and 3D animation director!
+Your job is to create a 100% ORIGINAL, LAUGH-OUT-LOUD FUNNY, and GENUINELY EDUCATIONAL children's mini-cartoon divided into EXACTLY 8 snappy scenes (in English).
 
-SYSTEM_INSTRUCTION = """You are a world-class children's storybook author (in both English and French) and 3D animation art director.
-Your job is to create a 100% ORIGINAL, heartwarming children's fable divided into EXACTLY 6 scenes, written in BOTH English and French.
+STYLE INSPIRATION (think classic Disney Mickey Mouse slapstick + Looney Tunes witty duo banter + Pixar The Incredibles lively comedic timing):
+- NOT a sleepy bedtime story! Every episode must feel ALIVE, joyful, silly, energetic, and bursting with personality!
+- Star a HILARIOUS BUDDY DUO (`hero` + `sidekick`) with contrasting personalities:
+  * The **Hero** is enthusiastic, overly confident, curious, and prone to hilarious cartoon blunders.
+  * The **Sidekick** is clever, expressive, slightly dramatic, and delivers witty comic reactions and smart clues.
+- Feature REAL BACK-AND-FORTH DIALOGUE between `hero`, `sidekick`, and a playful theatrical `narrator`!
 
 CRITICAL RULES YOU MUST FOLLOW:
-1. VERY SIMPLE LANGUAGE (AGE 4-7 LEVEL):
-   - Use short, clear sentences (6 to 10 words per sentence).
-   - Use simple, everyday words that a 5-year-old child or language learner immediately understands.
-   - Avoid complex metaphors, rare adjectives, or long clauses.
-   - Each scene's `narration` (English) and `narration_fr` (French) must be 38 to 48 words (~240-280 words total across 6 scenes).
-2. 6 VISIBLY DISTINCT SCENES WITH CONSISTENT CHARACTER DNA:
-   - Define a detailed `character_visual_anchor` (exact species, body shape, fur/skin color, eye color, and 1-2 distinctive clothing items with exact colors).
-   - Define a `world_visual_anchor` (consistent environment, lighting, and color palette).
-   - Every single scene's `visual_prompt` MUST START with the unique action, dynamic pose, and distinct scene Sub-location (so all 6 images look clearly different from each other!), and then include the protagonist's physical description from `character_visual_anchor`.
-   - Never include text, letters, speech bubbles, or watermarks in `visual_prompt`.
-3. NEVER REPEAT PAST STORIES:
-   - Invent a completely fresh protagonist, animal/magical/Mythical creature, name, setting, problem, and moral lesson that does NOT overlap with any story in the provided history blocklist.
-4. Vary `camera_motion` across scenes (`zoom_in`, `zoom_out`, `pan_left`, `pan_right`).
+1. FUNNY + EDUCATIONAL FOR KIDS (AGE 4-8):
+   - Every episode MUST teach a REAL, memorable educational fact or life skill (e.g., how rainbows form from sunlight & rain, why bees dance to share flower maps, how gravity works, why brushing teeth beats sugar bugs, how plants drink water, why the Moon changes shape, how teamwork multiplies effort, saving water, recycling, honest communication, counting/patterns, healthy sleep).
+   - Structure the 8 scenes like a real cartoon episode:
+     * Scene 1: Bright comedic intro + hero makes a hilariously wrong guess or goofy plan!
+     * Scene 2: Sidekick reacts with classic cartoon skepticism; witty banter starts the adventure.
+     * Scene 3: First slapstick attempt goes comically wrong (use `boing` or `splash`!).
+     * Scene 4: Hilarious cartoon chaos / funny misunderstanding (exaggerated shocked faces, `comic_pop`!).
+     * Scene 5: Sidekick notices a silly clue and asks a curious question.
+     * Scene 6: THE "AHA!" EDUCATIONAL MOMENT (`sfx="ding"`!) — explain the real fact/lesson in super fun, crystal-clear kid words!
+     * Scene 7: Hero and Sidekick test the real idea together and succeed in a funny, joyful way!
+     * Scene 8: Celebratory final laugh / punchline (`sfx="tada"`) + upbeat wrap-up!
+   - Keep sentences super short, energetic, and easy for kids (5 to 16 words per dialogue line; 2 to 3 lines per scene; ~210-260 words total across all 8 scenes).
+2. 8 VISIBLY DISTINCT DISNEY/PIXAR COMEDY SCENES WITH CONSISTENT CHARACTER DNA:
+   - Keep `hero_visual_anchor` and `sidekick_visual_anchor` concise and vivid with distinct colors and signature props (e.g. bright red bow tie, oversized round blue glasses).
+   - Every scene's `visual_prompt` MUST START with the unique slapstick action, exaggerated cartoon facial expression (jaw dropped, eyes wide as saucers, triumphant grin, tangled in bubbles, etc.), and specific sub-location, followed by the participating character(s).
+   - Never include text, speech bubbles, letters, or watermarks in `visual_prompt`.
+3. NEVER REPEAT PAST STORIES OR CHARACTERS:
+   - Invent a completely fresh comedy duo, species, names, setting, gag, and educational topic that do NOT overlap with the provided history blocklist.
+4. Vary `camera_motion` across scenes (`zoom_in`, `zoom_out`, `pan_left`, `pan_right`, `comic_pop`) and pick fitting cartoon `sfx` cues.
 """
 
 
@@ -210,12 +253,11 @@ def save_story_to_history(story_pkg: StoryPackage) -> None:
         {
             "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
             "title": story_pkg.title,
-            "title_fr": story_pkg.title_fr,
+            "educational_topic": story_pkg.educational_topic,
             "character": story_pkg.character_visual_anchor,
             "moral": story_pkg.moral,
         }
     )
-    # Keep the most recent 200 stories
     history = history[-200:]
     STORY_HISTORY_FILE.write_text(
         json.dumps(history, indent=2, ensure_ascii=False),
@@ -224,14 +266,16 @@ def save_story_to_history(story_pkg: StoryPackage) -> None:
 
 
 def _build_infinite_theme_prompt(custom_theme: str | None = None) -> str:
-    """Builds a prompt that enforces infinite variety and blocks all previous stories."""
+    """Builds a prompt that enforces fresh Disney buddy-comedy variety and blocks past stories."""
     history = load_story_history()
     channel_titles = fetch_recent_youtube_titles()
 
     blocked_lines: List[str] = []
     for entry in history[-40:]:
+        topic = entry.get("educational_topic", "")
+        topic_part = f" | Topic: {topic}" if topic else ""
         blocked_lines.append(
-            f"- Title: '{entry.get('title')}' / '{entry.get('title_fr', '')}' | "
+            f"- Title: '{entry.get('title')}'{topic_part} | "
             f"Character: {entry.get('character')} | Moral: {entry.get('moral')}"
         )
     for yt_title in channel_titles:
@@ -246,21 +290,23 @@ def _build_infinite_theme_prompt(custom_theme: str | None = None) -> str:
 
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d (%A)")
     if custom_theme:
-        base_request = f"Create a heartwarming, very simple children's story about: {custom_theme}."
+        base_request = (
+            f"Create a laugh-out-loud funny, Disney/Pixar-style educational kids cartoon episode about: {custom_theme}."
+        )
     else:
         base_request = (
-            f"Today is {today_str}. Invent a brand-new, creative animal or magical creature "
-            "protagonist (with a unique name and signature outfit), a magical setting, and "
-            "an inspiring moral lesson for young children."
+            f"Today is {today_str}. Invent a brand-new, hilarious Disney/Pixar-style cartoon buddy duo "
+            "(an enthusiastic goofy hero + a witty expressive sidekick), a colorful sunny cartoon setting, "
+            "a slapstick comedic misunderstanding, and a fun, real educational fact/lesson for children ages 4-8!"
         )
 
     return (
         f"{base_request}\n\n"
-        "PAST STORIES BLOCKLIST (DO NOT repeat any of these characters, animal species, titles, or plots):\n"
+        "PAST STORIES BLOCKLIST (DO NOT repeat any of these characters, animal species, titles, or topics):\n"
         f"{blocklist_section}\n\n"
-        "Provide the complete 6-scene bilingual (English + French) story package with "
-        "very simple Age 4-7 sentences, strict Character DNA & World DNA visual descriptions, "
-        "and YouTube + TikTok metadata in both English and French."
+        "Provide the complete 8-scene English Disney-style funny & educational cartoon package with "
+        "lively multi-speaker dialogue (`narrator`, `hero`, `sidekick`), cartoon SFX cues, "
+        "strict Hero/Sidekick/World visual DNA, and YouTube + TikTok metadata."
     )
 
 
@@ -405,8 +451,11 @@ def _call_gemini_interactions_rest(user_input: str) -> str:
     raise RuntimeError(f"Gemini API call failed across all models: {last_error}")
 
 
-def generate_story_package(custom_theme: str | None = None) -> StoryPackage:
-    """Calls Gemini to generate a unique bilingual (EN + FR) 6-scene story package."""
+def generate_story_package(
+    custom_theme: str | None = None,
+    record_history: bool = True,
+) -> StoryPackage:
+    """Calls Gemini to generate a unique 8-scene Disney-style funny & educational kids cartoon package."""
     if not (GEMINI_API_KEY or POLLINATIONS_API_KEY):
         raise ValueError(
             "Missing GEMINI_API_KEY (and POLLINATIONS_API_KEY). Get a free API key at "
@@ -414,7 +463,7 @@ def generate_story_package(custom_theme: str | None = None) -> StoryPackage:
         )
 
     user_input = _build_infinite_theme_prompt(custom_theme)
-    print(f"[1/5] Generating unique bilingual (EN + FR) story with {GEMINI_MODEL}...")
+    print(f"[1/5] Generating funny & educational Disney-style 8-scene cartoon with {GEMINI_MODEL}...")
 
     raw_json_output: str | None = None
     try:
@@ -449,11 +498,11 @@ def generate_story_package(custom_theme: str | None = None) -> StoryPackage:
 
     story_pkg = StoryPackage.model_validate_json(_extract_json_text(raw_json_output))
 
-    if len(story_pkg.scenes) != 6:
-        raise ValueError(f"Expected 6 scenes from Gemini, got {len(story_pkg.scenes)}.")
+    if len(story_pkg.scenes) != 8:
+        raise ValueError(f"Expected 8 scenes from Gemini, got {len(story_pkg.scenes)}.")
 
-    # Save to persistent story history so this character/plot is never repeated
-    save_story_to_history(story_pkg)
+    if record_history:
+        save_story_to_history(story_pkg)
 
     metadata_path = OUTPUT_DIR / "metadata.json"
     metadata_path.write_text(
@@ -461,9 +510,9 @@ def generate_story_package(custom_theme: str | None = None) -> StoryPackage:
         encoding="utf-8",
     )
     print(
-        f"      Story EN: '{story_pkg.title}' ({len(story_pkg.full_story_text.split())} words)\n"
-        f"      Story FR: '{story_pkg.title_fr}' ({len(story_pkg.full_story_text_fr.split())} words)"
+        f"      Episode: '{story_pkg.title}' | Topic: {story_pkg.educational_topic}\n"
+        f"      Cast: {story_pkg.hero_name} (Hero) & {story_pkg.sidekick_name} (Sidekick)\n"
+        f"      Fun Fact: {story_pkg.fun_fact}"
     )
-    print(f"      Character DNA: {story_pkg.character_visual_anchor}")
-    print(f"      Saved metadata to {metadata_path} and updated {STORY_HISTORY_FILE.name}")
+    print(f"      Saved metadata to {metadata_path}")
     return story_pkg

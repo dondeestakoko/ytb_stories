@@ -1,6 +1,6 @@
 """
 Updates the `cron:` schedule in `.github/workflows/daily_story.yml` to a new random
-hour and minute every day so daily uploads happen at organic, unpredictable times.
+hour and minute so every-2-days uploads happen at organic, unpredictable times.
 """
 import os
 from pathlib import Path

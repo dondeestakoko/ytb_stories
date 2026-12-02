@@ -23,18 +23,27 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
 
 # Edge-TTS settings (100% Free, no API key needed)
-# Slower pace (-10%) makes simple sentences much easier for kids & language learners to follow
+# Multi-voice Disney-style cartoon cast: Narrator + Kid Hero + Comedic Sidekick
 TTS_VOICE = os.getenv("TTS_VOICE", "en-US-AriaNeural").strip()
+TTS_VOICE_HERO = os.getenv("TTS_VOICE_HERO", "en-US-AnaNeural").strip()
+TTS_VOICE_SIDEKICK = os.getenv("TTS_VOICE_SIDEKICK", "en-US-GuyNeural").strip()
 TTS_VOICE_FR = os.getenv("TTS_VOICE_FR", "fr-FR-DeniseNeural").strip()
-TTS_RATE = os.getenv("TTS_RATE", "-10%").strip()
+TTS_RATE = os.getenv("TTS_RATE", "+4%").strip()
 STORY_LANGUAGES = [
     lang.strip().lower()
-    for lang in os.getenv("STORY_LANGUAGES", "en,fr").split(",")
+    for lang in os.getenv("STORY_LANGUAGES", "en").split(",")
     if lang.strip()
 ]
 
-# Image generation settings (Pollinations Gen API: https://gen.pollinations.ai)
-IMAGE_PROVIDER = os.getenv("IMAGE_PROVIDER", "pollinations").strip().lower()
+# Audio polish settings (100% free procedural playful music & cartoon SFX)
+ENABLE_BACKGROUND_MUSIC = os.getenv("ENABLE_BACKGROUND_MUSIC", "true").strip().lower() == "true"
+ENABLE_CARTOON_SFX = os.getenv("ENABLE_CARTOON_SFX", "true").strip().lower() == "true"
+
+# Image generation settings (Free studio-grade FLUX.1-schnell via Cloudflare/HF Spaces, with Pollinations/Together fallback)
+IMAGE_PROVIDER = os.getenv("IMAGE_PROVIDER", "auto").strip().lower()
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
 POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY", "").strip()
 POLLINATIONS_IMAGE_MODEL = os.getenv(
     "POLLINATIONS_IMAGE_MODEL", "black-forest-labs/flux.1-schnell"

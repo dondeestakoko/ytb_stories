@@ -1,16 +1,17 @@
-name: Daily Story Generator (YouTube + TikTok)
+name: Every-2-Days Disney Kids Story Generator (YouTube + TikTok)
 
 on:
   schedule:
     # 3 staggered daily cron slots (off-peak + afternoon + evening backup) so GitHub Actions
-    # queue load never drops a day. A built-in check ensures at most 1 run publishes per day.
+    # queue load never drops a scheduled publish day. The built-in 2-day guard below ensures
+    # a new episode is published strictly once every 2 days (cleanly across 28/30/31-day months).
     - cron: '23 7 * * *'
     - cron: '37 13 * * *'
     - cron: '47 18 * * *'
   workflow_dispatch:
     inputs:
       custom_theme:
-        description: 'Optional custom story theme (leave empty for automatic daily theme)'
+        description: 'Optional custom story theme (leave empty for automatic funny & educational theme)'
         required: false
         default: ''
       skip_upload:
@@ -33,8 +34,11 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      - name: Check if today's story was already published (backup cron guard)
-        id: daily_guard
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check every-2-days publish guard (prevents daily posting & duplicate backup slots)
+        id: publish_guard
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,50 +47,99 @@ jobs:
         run: |
           python3 - << 'EOF'
           import os, urllib.request, json
-          from datetime import datetime, timezone
+          from datetime import datetime, date, timezone
+          from pathlib import Path
 
-          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-          repo = os.environ["REPO"]
-          current_id = str(os.environ["CURRENT_RUN_ID"])
-          token = os.environ["GH_TOKEN"]
-
-          url = f"https://api.github.com/repos/{repo}/actions/runs?status=success&per_page=10"
-          req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+          today_date = datetime.now(timezone.utc).date()
+          today_str = today_date.strftime("%Y-%m-%d")
           already_done = False
-          try:
-              with urllib.request.urlopen(req, timeout=15) as resp:
-                  data = json.loads(resp.read().decode())
-                  for r in data.get("workflow_runs", []):
-                      if str(r.get("id")) != current_id and r.get("created_at", "").startswith(today):
-                          print(f"Found successful run #{r.get('id')} from today ({today}). Skipping backup cron slot.")
+
+          # 1. Check the most recent published date recorded in data/story_history.json
+          history_path = Path("data/story_history.json")
+          if history_path.exists():
+              try:
+                  entries = json.loads(history_path.read_text(encoding="utf-8"))
+                  dates = []
+                  for entry in entries:
+                      d_str = entry.get("date", "")
+                      if d_str:
+                          try:
+                              dates.append(date.fromisoformat(d_str[:10]))
+                          except ValueError:
+                              pass
+                  if dates:
+                      last_pub = max(dates)
+                      days_since = (today_date - last_pub).days
+                      if days_since < 2:
+                          print(
+                              f"Last episode was published on {last_pub.isoformat()} "
+                              f"({days_since} day(s) ago). Every-2-days cadence active — skipping."
+                          )
                           already_done = True
-                          break
-          except Exception as e:
-              print(f"Warning: could not query past runs ({e}), proceeding with run.")
+                      else:
+                          print(
+                              f"Last episode was published on {last_pub.isoformat()} "
+                              f"({days_since} day(s) ago >= 2). Ready to publish today ({today_str})!"
+                          )
+              except Exception as e:
+                  print(f"Warning: could not parse {history_path} ({e}).")
+
+          # 2. Same-day backup-slot safety check (in case an earlier slot today is still pushing history)
+          if not already_done:
+              repo = os.environ["REPO"]
+              current_id = str(os.environ["CURRENT_RUN_ID"])
+              token = os.environ["GH_TOKEN"]
+              headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+              try:
+                  url = f"https://api.github.com/repos/{repo}/actions/runs?event=schedule&status=success&per_page=10"
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      data = json.loads(resp.read().decode())
+                      for r in data.get("workflow_runs", []):
+                          rid = str(r.get("id"))
+                          if rid != current_id and r.get("created_at", "").startswith(today_str):
+                              jobs_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}/jobs"
+                              jreq = urllib.request.Request(jobs_url, headers=headers)
+                              with urllib.request.urlopen(jreq, timeout=15) as jresp:
+                                  jdata = json.loads(jresp.read().decode())
+                                  for job in jdata.get("jobs", []):
+                                      for step in job.get("steps", []):
+                                          if (
+                                              "Run Master Story Generation" in step.get("name", "")
+                                              and step.get("conclusion") == "success"
+                                          ):
+                                              print(
+                                                  f"Found completed publish run #{rid} from today ({today_str}). "
+                                                  "Skipping backup cron slot."
+                                              )
+                                              already_done = True
+                                              break
+                                      if already_done:
+                                          break
+                          if already_done:
+                              break
+              except Exception as e:
+                  print(f"Warning: could not query GitHub Actions API ({e}), proceeding with run.")
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"already_done={'true' if already_done else 'false'}\n")
           EOF
 
-      - name: Checkout repository
-        if: steps.daily_guard.outputs.already_done != 'true'
-        uses: actions/checkout@v4
-
       - name: Set up Python 3.11
-        if: steps.daily_guard.outputs.already_done != 'true'
+        if: steps.publish_guard.outputs.already_done != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
 
       - name: Install system dependencies (FFmpeg & Fonts)
-        if: steps.daily_guard.outputs.already_done != 'true'
+        if: steps.publish_guard.outputs.already_done != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-liberation
 
       - name: Install Python dependencies
-        if: steps.daily_guard.outputs.already_done != 'true'
+        if: steps.publish_guard.outputs.already_done != 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
@@ -94,24 +147,29 @@ jobs:
             playwright install chromium --with-deps
           fi
 
-      - name: Random anti-detection delay (only on scheduled daily runs)
-        if: github.event_name == 'schedule' && steps.daily_guard.outputs.already_done != 'true'
+      - name: Random anti-detection delay (only on scheduled publish runs)
+        if: github.event_name == 'schedule' && steps.publish_guard.outputs.already_done != 'true'
         run: |
-          # Sleep between 3 minutes (180s) and 45 minutes (2700s) so daily posts happen at organic, unpredictable times
+          # Sleep between 3 minutes (180s) and 45 minutes (2700s) so posts happen at organic, unpredictable times
           DELAY_SEC=$(( 180 + (RANDOM * RANDOM) % 2520 ))
           echo "Sleeping for ${DELAY_SEC} seconds (~$(( DELAY_SEC / 60 )) mins) to randomize today's post time..."
           sleep "${DELAY_SEC}"
 
       - name: Run Master Story Generation & Dual Upload Script
-        if: steps.daily_guard.outputs.already_done != 'true'
+        if: steps.publish_guard.outputs.already_done != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.8-flash
           TTS_VOICE: en-US-AriaNeural
+          TTS_VOICE_HERO: en-US-AnaNeural
+          TTS_VOICE_SIDEKICK: en-US-GuyNeural
           TTS_VOICE_FR: fr-FR-DeniseNeural
-          TTS_RATE: '-10%'
-          STORY_LANGUAGES: en,fr
-          IMAGE_PROVIDER: pollinations
+          TTS_RATE: '+4%'
+          STORY_LANGUAGES: en
+          IMAGE_PROVIDER: auto
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           POLLINATIONS_IMAGE_MODEL: black-forest-labs/flux.1-schnell
           TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
@@ -137,25 +195,22 @@ jobs:
           python main.py "${ARGS[@]}"
 
       - name: Save story history to repository so themes never repeat
-        if: steps.daily_guard.outputs.already_done != 'true'
+        if: steps.publish_guard.outputs.already_done != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/story_history.json
-          git diff --staged --quiet || (git commit -m "chore: record daily story in history [skip ci]" && git pull --rebase origin main && git push origin main) || true
+          git diff --staged --quiet || (git commit -m "chore: record every-2-days story in history [skip ci]" && git pull --rebase origin main && git push origin main) || true
 
       - name: Upload generated videos & subtitles as workflow artifacts
-        if: always() && steps.daily_guard.outputs.already_done != 'true'
+        if: always() && steps.publish_guard.outputs.already_done != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: daily-story-${{ github.run_number }}
+          name: disney-story-${{ github.run_number }}
           if-no-files-found: ignore
           path: |
             output/final_story_youtube_16x9.mp4
             output/final_story_tiktok_9x16.mp4
-            output/final_story_fr_youtube_16x9.mp4
-            output/final_story_fr_tiktok_9x16.mp4
             output/subtitles.srt
-            output/subtitles_fr.srt
             output/metadata.json
           retention-days: 7

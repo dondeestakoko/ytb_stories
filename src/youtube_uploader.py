@@ -71,15 +71,20 @@ def upload_to_youtube(
     if lang_code == "fr":
         base_title = (getattr(story_pkg, "title_fr", "") or story_pkg.title).strip()
         desc_text = getattr(story_pkg, "youtube_description_fr", "") or story_pkg.youtube_description
-        moral_line = f"Morale de l'histoire : {getattr(story_pkg, 'moral_fr', '') or story_pkg.moral}"
+        moral_line = f"Ce qu'on a appris : {getattr(story_pkg, 'moral_fr', '') or story_pkg.moral}"
         base_tags = getattr(story_pkg, "youtube_tags_fr", None) or story_pkg.youtube_tags
-        base_hashtags = "#Histoire #Conte #Morale #HistoireDuSoir #FableAnimee"
+        base_hashtags = "#DessinAnime #HistoireDrole #EducatifEnfant #Animation #HistoirePourEnfants"
     else:
         base_title = story_pkg.title.strip()
         desc_text = story_pkg.youtube_description
-        moral_line = f"Moral of the story: {story_pkg.moral}"
+        fun_fact = getattr(story_pkg, "fun_fact", "")
+        moral_line = (
+            f"What we learned: {fun_fact}\nLesson: {story_pkg.moral}"
+            if fun_fact
+            else f"Lesson of the story: {story_pkg.moral}"
+        )
         base_tags = story_pkg.youtube_tags
-        base_hashtags = "#Storytime #MoralStories #BedtimeStories #AnimatedStory #Fables"
+        base_hashtags = "#KidsCartoon #FunnyStoriesForKids #EducationalCartoon #AnimatedStory #KidsLearning"
 
     if is_short:
         if "#shorts" not in base_title.lower():

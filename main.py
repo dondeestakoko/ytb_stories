@@ -1,10 +1,22 @@
 import argparse
+import json
 import sys
 from pathlib import Path
+from PIL import Image
 
-from src.config import STORY_LANGUAGES, YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN
-from src.image_generator import generate_scene_images
-from src.story_generator import StoryPackage, StoryScene, generate_story_package
+from src.config import (
+    IMAGES_16X9_DIR,
+    IMAGES_9X16_DIR,
+    OUTPUT_DIR,
+    STORY_LANGUAGES,
+    TIKTOK_SIZE,
+    YOUTUBE_CLIENT_ID,
+    YOUTUBE_CLIENT_SECRET,
+    YOUTUBE_REFRESH_TOKEN,
+    YOUTUBE_SIZE,
+)
+from src.image_generator import SceneImages, generate_scene_images
+from src.story_generator import DialogueLine, StoryPackage, StoryScene, generate_story_package
 from src.tiktok_uploader_client import upload_to_tiktok
 from src.tts_generator import generate_narration_and_subtitles
 from src.video_maker import stitch_dual_videos
@@ -12,207 +24,288 @@ from src.youtube_uploader import refresh_youtube_access_token, upload_both_to_yo
 
 
 def _get_sample_story_package() -> StoryPackage:
-    """Built-in bilingual sample story for zero-key smoke testing (--mock-story)."""
+    """Built-in 8-scene funny & educational Disney-style buddy-comedy episode (--mock-story)."""
     return StoryPackage(
-        title="Finn the Brave Little Fox and the Whispering Bridge",
-        title_fr="Finn le Petit Renard Courageux et le Pont des Murmures",
-        moral="Being brave means helping a friend even when you feel scared.",
-        moral_fr="Être courageux, c'est aider un ami même quand on a un peu peur.",
-        character_visual_anchor=(
-            "Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-            "and a cosy sky-blue knitted scarf"
+        title="Quackers & Shelly's Crazy Rainbow Hunt!",
+        educational_topic="How Rainbows Are Made (Sunlight + Raindrops)",
+        fun_fact="Rainbows appear when sunlight shines through tiny raindrops and splits into 7 bright colors!",
+        moral="Curiosity and teamwork help us discover the real science magic all around us!",
+        hero_name="Quackers",
+        hero_visual_anchor=(
+            "Quackers, a bouncy bright-yellow cartoon duckling with fluffy head feathers, "
+            "big expressive blue Disney eyes, wearing a shiny red bow tie and tiny aviator goggles"
+        ),
+        sidekick_name="Shelly",
+        sidekick_visual_anchor=(
+            "Shelly, a chubby emerald-green cartoon turtle with oversized round purple glasses, "
+            "big expressive amber Disney eyes, wearing a tiny orange explorer backpack"
         ),
         world_visual_anchor=(
-            "the golden Whispering Woods in autumn with warm sunbeams, soft green moss, "
-            "and a gentle sparkling stream"
+            "bright sunny Toonville meadow park after a light rain shower with colorful flowers, "
+            "sparkling puddles, and a vivid blue sky"
         ),
         scenes=[
             StoryScene(
                 scene_number=1,
-                narration=(
-                    "Little Finn was a red fox with a soft blue scarf. "
-                    "He loved playing in the sunny woods. "
-                    "But Finn was afraid of the tall wooden bridge over the stream."
-                ),
-                narration_fr=(
-                    "Le petit Finn était un renard roux avec une écharpe bleue. "
-                    "Il aimait jouer dans la forêt ensoleillée. "
-                    "Mais Finn avait peur du grand pont de bois sur la rivière."
-                ),
+                dialogue=[
+                    DialogueLine(
+                        speaker="narrator",
+                        text="Right after a tiny sun shower, a giant rainbow popped up over Toonville Park!",
+                        emotion="excited",
+                    ),
+                    DialogueLine(
+                        speaker="hero",
+                        text="Aha! Free giant fruit candy in the sky! I am gonna catch it!",
+                        emotion="funny",
+                    ),
+                ],
+                sfx="tada",
                 visual_prompt=(
-                    "Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-                    "and a cosy sky-blue knitted scarf walking along a sunny autumn forest path towards "
-                    "an old wooden bridge"
+                    "Quackers pointing dramatically up at a huge glowing rainbow in the sky with a goofy thrilled grin "
+                    "while Shelly pushes up her glasses looking amused beside sparkling park puddles"
                 ),
-                camera_motion="zoom_in",
+                camera_motion="zoom_out",
             ),
             StoryScene(
                 scene_number=2,
-                narration=(
-                    "One windy day, a big gust blew through the trees. "
-                    "Finn saw his tiny friend Pip the hedgehog on the bridge. "
-                    "Pip was holding his basket of berries and shaking with fear."
-                ),
-                narration_fr=(
-                    "Un jour de grand vent, les arbres ont commencé à bouger. "
-                    "Finn a vu son petit ami Pip le hérisson sur le pont. "
-                    "Pip tenait son panier de baies et tremblait de peur."
-                ),
+                dialogue=[
+                    DialogueLine(
+                        speaker="sidekick",
+                        text="Wait a second, Quackers! You cannot catch a rainbow with a butterfly net!",
+                        emotion="funny",
+                    ),
+                    DialogueLine(
+                        speaker="hero",
+                        text="Watch a master in action, Shelly! Nobody outruns my turbo duck feet!",
+                        emotion="excited",
+                    ),
+                ],
+                sfx="whoosh",
                 visual_prompt=(
-                    "Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-                    "and a cosy sky-blue knitted scarf watching a tiny hedgehog holding a berry basket "
-                    "in the middle of a wooden bridge while autumn leaves swirl"
+                    "Quackers proudly holding an oversized silly butterfly net and striking a heroic cartoon superhero pose "
+                    "while Shelly raises one eyebrow and puts a hand on her hip in disbelief"
                 ),
                 camera_motion="pan_right",
             ),
             StoryScene(
                 scene_number=3,
-                narration=(
-                    "Finn's heart went thump, thump, thump. "
-                    "His little paws felt wobbly as he looked at the water. "
-                    "Then he took a big breath and decided to help his friend."
-                ),
-                narration_fr=(
-                    "Le cœur de Finn battait très fort, boum, boum, boum. "
-                    "Ses petites pattes tremblaient devant l'eau qui coulait. "
-                    "Alors il a pris une grande inspiration pour aller aider son ami."
-                ),
+                dialogue=[
+                    DialogueLine(
+                        speaker="hero",
+                        text="Almost got it! One giant super jump and... WHOA, SLIPPERY PUDDLE!",
+                        emotion="surprised",
+                    ),
+                    DialogueLine(
+                        speaker="narrator",
+                        text="Splash! Quackers zoomed through the air and landed right in a muddy puddle!",
+                        emotion="funny",
+                    ),
+                ],
+                sfx="splash",
                 visual_prompt=(
-                    "Close-up of Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-                    "and a cosy sky-blue knitted scarf taking a brave deep breath at the edge of the wooden bridge"
+                    "Slapstick cartoon freeze-frame of Quackers mid-air slipping over a big sparkling puddle with flying water droplets, "
+                    "eyes wide as saucers, goggles askew, butterfly net flying upward while Shelly gasps"
+                ),
+                camera_motion="comic_pop",
+            ),
+            StoryScene(
+                scene_number=4,
+                dialogue=[
+                    DialogueLine(
+                        speaker="hero",
+                        text="Hey! Why did the rainbow move away? Is it playing hide and seek?",
+                        emotion="dramatic",
+                    ),
+                    DialogueLine(
+                        speaker="sidekick",
+                        text="Hehe, nice mud hat! Look closely, Quackers. A rainbow is not a solid thing!",
+                        emotion="funny",
+                    ),
+                ],
+                sfx="boing",
+                visual_prompt=(
+                    "Hilarious close-up of Quackers sitting drenched in a puddle with a silly green leaf stuck on his head looking grumpy "
+                    "while Shelly giggles and points toward the bright sun behind them"
+                ),
+                camera_motion="comic_pop",
+            ),
+            StoryScene(
+                scene_number=5,
+                dialogue=[
+                    DialogueLine(
+                        speaker="hero",
+                        text="Not a solid thing? Wait, then who painted seven bright stripes in the sky?",
+                        emotion="curious",
+                    ),
+                    DialogueLine(
+                        speaker="sidekick",
+                        text="Two best buddies did! Bright yellow sunlight and tiny floating raindrops!",
+                        emotion="excited",
+                    ),
+                ],
+                sfx="pop",
+                visual_prompt=(
+                    "Shelly excitedly holding up a sparkling magnifying glass toward floating sunlit water droplets "
+                    "while Quackers leans in with huge curious cartoon eyes and his beak slightly open"
                 ),
                 camera_motion="zoom_in",
             ),
             StoryScene(
-                scene_number=4,
-                narration=(
-                    "Step by step, Finn walked onto the wooden bridge. "
-                    "He did not look down at the rushing water. "
-                    "He smiled at Pip and held out a warm paw."
-                ),
-                narration_fr=(
-                    "Pas à pas, Finn a marché doucement sur le pont de bois. "
-                    "Il ne regardait pas l'eau en bas. "
-                    "Il a souri à Pip et lui a tendu une patte chaleureuse."
-                ),
+                scene_number=6,
+                dialogue=[
+                    DialogueLine(
+                        speaker="sidekick",
+                        text="White sunlight secretly hides seven colors! Each raindrop acts like a tiny magic mirror!",
+                        emotion="excited",
+                    ),
+                    DialogueLine(
+                        speaker="hero",
+                        text="WHOA! Red, orange, yellow, green, blue, indigo, and violet! Sunlight is a secret superhero!",
+                        emotion="surprised",
+                    ),
+                ],
+                sfx="ding",
                 visual_prompt=(
-                    "Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-                    "and a cosy sky-blue knitted scarf reaching out a gentle paw to help a tiny hedgehog "
-                    "on the wooden bridge in golden sunlight"
+                    "Magical colorful cartoon close-up of a beam of golden sunlight passing through a sparkling raindrop and fanning into "
+                    "seven dazzling rainbow colors as Quackers and Shelly stare in awe with sparkling eyes"
+                ),
+                camera_motion="zoom_in",
+            ),
+            StoryScene(
+                scene_number=7,
+                dialogue=[
+                    DialogueLine(
+                        speaker="hero",
+                        text="Wait! If we spray water from the garden hose in the sun, can WE make a rainbow?",
+                        emotion="excited",
+                    ),
+                    DialogueLine(
+                        speaker="sidekick",
+                        text="Science time! Turn the hose on gently... NOT FULL BLAST, QUACKERS!",
+                        emotion="surprised",
+                    ),
+                ],
+                sfx="giggle",
+                visual_prompt=(
+                    "Joyful dynamic cartoon scene of Quackers excitedly spraying a sparkling garden hose mist into golden sunlight "
+                    "creating a miniature glowing rainbow right across the sunny park while Shelly laughs and shields her glasses"
                 ),
                 camera_motion="pan_left",
             ),
             StoryScene(
-                scene_number=5,
-                narration=(
-                    "Together, Finn and Pip walked safely back to the soft grass. "
-                    "Pip was so happy that he shared his sweet blackberries with Finn. "
-                    "Little fireflies began to glow all around them."
-                ),
-                narration_fr=(
-                    "Ensemble, Finn et Pip sont revenus en sécurité sur l'herbe douce. "
-                    "Pip était si heureux qu'il a partagé ses mûres sucrées avec Finn. "
-                    "De petites lucioles ont commencé à briller tout autour d'eux."
-                ),
+                scene_number=8,
+                dialogue=[
+                    DialogueLine(
+                        speaker="narrator",
+                        text="Ta-da! A mini rainbow sparkled right in their backyard! Science is pretty awesome!",
+                        emotion="proud",
+                    ),
+                    DialogueLine(
+                        speaker="hero",
+                        text="We made our own rainbow! Next time, let's see if puddles can make chocolate rain!",
+                        emotion="funny",
+                    ),
+                ],
+                sfx="tada",
                 visual_prompt=(
-                    "Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-                    "and a cosy sky-blue knitted scarf happily sharing blackberries with a tiny hedgehog "
-                    "on a mossy riverbank surrounded by glowing fireflies"
+                    "Joyful Disney cartoon finale of Quackers and Shelly doing a celebratory high-five under their sparkling backyard mini-rainbow "
+                    "with huge bright smiles, golden sunbeams, and colorful flowers"
                 ),
                 camera_motion="zoom_out",
             ),
-            StoryScene(
-                scene_number=6,
-                narration=(
-                    "That night, Finn curled up under the bright stars. "
-                    "The bridge did not feel scary anymore. "
-                    "Finn learned that being kind makes your heart super brave."
-                ),
-                narration_fr=(
-                    "Cette nuit-là, Finn s'est blotti sous les belles étoiles brillantes. "
-                    "Le pont ne lui faisait plus peur du tout. "
-                    "Finn avait compris que la gentillesse rend le cœur très courageux."
-                ),
-                visual_prompt=(
-                    "Finn, a cute little red fox cub with bright amber eyes, fluffy white-tipped tail, "
-                    "and a cosy sky-blue knitted scarf curled peacefully under a starry night sky "
-                    "with glowing fireflies in the forest"
-                ),
-                camera_motion="zoom_in",
-            ),
         ],
         youtube_description=(
-            "Join Finn the Brave Little Fox in this heartwarming bedtime moral story! "
-            "When his friend Pip gets stuck on the bridge, Finn learns what true courage really means."
-        ),
-        youtube_description_fr=(
-            "Rejoignez Finn le Petit Renard Courageux dans cette douce histoire morale du soir ! "
-            "Quand son ami Pip est bloqué sur le pont, Finn découvre le secret du vrai courage."
+            "Laugh and learn with Quackers the goofy duckling and Shelly the clever turtle! "
+            "When Quackers tries to catch a rainbow with a butterfly net, hilarious cartoon chaos leads "
+            "to an awesome science discovery: how sunlight and raindrops team up to create 7 bright colors!"
         ),
         youtube_tags=[
-            "bedtime story",
-            "moral stories",
-            "brave fox story",
-            "animated storybook",
-            "fables",
-            "storytime",
-        ],
-        youtube_tags_fr=[
-            "histoire pour dormir",
-            "conte moral",
-            "histoire du soir",
-            "fable animée",
-            "petit renard",
-            "conte",
+            "funny kids cartoon",
+            "educational cartoon for kids",
+            "disney style animation",
+            "how rainbows work for kids",
+            "science for kids",
+            "kids learning videos",
+            "animated story for children",
+            "cartoon comedy for kids",
+            "storytime for kids",
+            "pixar style cartoon",
         ],
         tiktok_caption=(
-            "Finn the Brave Little Fox learns the secret of true courage! 🦊✨ "
-            "#bedtimestories #moralstory #storytime #fables #wholesome"
-        ),
-        tiktok_caption_fr=(
-            "Finn le Petit Renard découvre le secret du vrai courage ! 🦊✨ "
-            "#histoirepourdormir #conte #morale #histoiredusoir #fable"
+            "Quackers tried to catch a rainbow with a net... and learned awesome science instead! 🦆🐢🌈 "
+            "#KidsCartoon #FunnyKids #KidsLearning #ScienceForKids #EducationalCartoon #AnimatedStory"
         ),
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Automated Daily Bilingual (EN + FR) Story Generator for YouTube (16:9 + Shorts 9:16) & TikTok."
+        description="Automated Every-2-Days Disney-Style Funny & Educational Kids Cartoon Pipeline (YouTube 16:9 + Shorts/TikTok 9:16)."
     )
     parser.add_argument(
         "--theme",
         type=str,
         default=None,
-        help="Optional custom story theme. If omitted, invents a 100%% unique character, world & moral.",
+        help="Optional custom funny educational topic. If omitted, invents a 100%% unique duo, gag & lesson.",
     )
     parser.add_argument(
         "--skip-upload",
         action="store_true",
-        help="Generate story, narration, images, and MP4 videos without uploading.",
+        help="Generate story, narration, images, and MP4 videos without uploading or recording history.",
     )
     parser.add_argument(
         "--mock-story",
         action="store_true",
-        help="Use built-in 6-scene Brave Fox bilingual story without calling Gemini.",
+        help="Use built-in 8-scene funny & educational Rainbow Hunt episode without calling Gemini.",
+    )
+    parser.add_argument(
+        "--reuse-assets",
+        action="store_true",
+        help="Reuse existing output/metadata.json and output/images_16x9/scene_*.png to re-render audio & video.",
     )
     args = parser.parse_args()
 
     print("=" * 76)
-    print("  DAILY BILINGUAL STORY PIPELINE (ENGLISH + FRENCH | 16:9 NORMAL + 9:16 SHORT)")
+    print("  DISNEY-STYLE FUNNY & EDUCATIONAL KIDS CARTOON PIPELINE (16:9 + 9:16)")
     print("=" * 76)
 
-    # Step 1: Generate the unique 6-scene bilingual story & metadata
-    if args.mock_story:
-        print("[1/5] Using built-in 6-scene bilingual Brave Fox story (--mock-story)...")
-        story_pkg = _get_sample_story_package()
+    # Step 1 & 2: Story & Disney/Pixar 3D Scene Images
+    if args.reuse_assets:
+        from PIL import Image
+        from src.config import IMAGES_16X9_DIR, IMAGES_9X16_DIR, OUTPUT_DIR, TIKTOK_SIZE, YOUTUBE_SIZE
+        from src.image_generator import SceneImages
+
+        meta_path = OUTPUT_DIR / "metadata.json"
+        print(f"[1/5] Reusing existing episode script from {meta_path}...")
+        story_pkg = StoryPackage.model_validate_json(meta_path.read_text(encoding="utf-8"))
+        print(f"[2/5] Reusing {len(story_pkg.scenes)} existing Disney/Pixar frames...")
+        scene_images = []
+        for sc in story_pkg.scenes:
+            yt_p = IMAGES_16X9_DIR / f"scene_{sc.scene_number}_16x9.png"
+            tt_p = IMAGES_9X16_DIR / f"scene_{sc.scene_number}_9x16.png"
+            with Image.open(yt_p) as im:
+                rgb = im.convert("RGB")
+                if rgb.size != YOUTUBE_SIZE:
+                    rgb.resize(YOUTUBE_SIZE, Image.Resampling.LANCZOS).save(yt_p, format="PNG")
+                w, h = rgb.size
+                cw = min(w, int(round(h * 9 / 16)))
+                x0 = max(0, (w - cw) // 2)
+                rgb.crop((x0, 0, x0 + cw, h)).resize(TIKTOK_SIZE, Image.Resampling.LANCZOS).save(tt_p, format="PNG")
+            scene_images.append(SceneImages(scene_number=sc.scene_number, youtube_16x9_path=yt_p, tiktok_9x16_path=tt_p))
     else:
-        story_pkg = generate_story_package(custom_theme=args.theme)
+        if args.mock_story:
+            print("[1/5] Using built-in 8-scene funny & educational episode (--mock-story)...")
+            story_pkg = _get_sample_story_package()
+        else:
+            story_pkg = generate_story_package(
+                custom_theme=args.theme,
+                record_history=not args.skip_upload,
+            )
 
-    # Step 2: Generate 6x 16:9 and 6x 9:16 scene illustrations ONCE (with locked seed + Character DNA)
-    scene_images = generate_scene_images(story_pkg)
+        # Step 2: Generate 8x Disney/Pixar 3D cartoon illustrations (adapted to 16:9 & 9:16)
+        scene_images = generate_scene_images(story_pkg)
 
-    # Step 3 & 4: For each configured language (en, fr), synthesize TTS narration + stitch 16:9 & 9:16 videos
+    # Step 3 & 4: Synthesize multi-character cartoon voices + stitch 16:9 & 9:16 videos with music & SFX
     rendered_videos: dict[str, tuple[Path, Path, Path]] = {}
     for lang in STORY_LANGUAGES:
         scene_audios, srt_path = generate_narration_and_subtitles(story_pkg, lang=lang)
@@ -224,7 +317,7 @@ def main() -> int:
         )
         rendered_videos[lang] = (yt_mp4, tt_mp4, srt_path)
 
-    # Step 5: Upload Normal (16:9) + Short (9:16) for each language to YouTube, plus TikTok
+    # Step 5: Upload Normal (16:9) + Short (9:16) to YouTube & TikTok
     if args.skip_upload:
         print("[5/5] Skipping upload (--skip-upload enabled).")
     else:
@@ -262,7 +355,6 @@ def main() -> int:
                     print(f"      [{lang.upper()} YouTube ERROR] {exc}")
                     yt_errors.append(f"[{lang.upper()}] {exc}")
 
-        # Upload primary vertical video to TikTok
         first_lang = STORY_LANGUAGES[0]
         try:
             tt_result = upload_to_tiktok(rendered_videos[first_lang][1], story_pkg)
