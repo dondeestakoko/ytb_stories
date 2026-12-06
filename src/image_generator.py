@@ -37,14 +37,14 @@ HF_FLUX_SPACES = [
 ]
 
 SHOT_FRAMINGS = [
-    "Wide full-body establishing shot, characters centered together",
-    "Medium full-body comedy two-shot, characters centered together",
-    "Dynamic slapstick full-body action shot, characters centered",
-    "Hilarious expressive medium reaction shot, characters centered",
-    "Playful medium two-shot banter, characters close together in center",
-    "Excited eureka discovery medium shot, characters centered together",
-    "Joyful full-body teamwork triumph shot, characters centered",
-    "Cheerful comedic finale full-body shot, characters centered together",
+    "Warm waist-up medium two-shot, characters facing camera cleanly in foreground",
+    "Charming medium close-up shot, faces large and crystal-clear in center",
+    "Dynamic waist-up action shot, clean expressive faces centered in foreground",
+    "Cute close-up character reaction shot, clear symmetrical face centered",
+    "Friendly waist-up conversation two-shot, both characters clearly framed in center",
+    "Bright medium close-up discovery shot, sparkling eyes and clear smiles centered",
+    "Joyful waist-up teamwork shot, both characters clearly framed in bright foreground",
+    "Cheerful celebratory waist-up finale shot, warm happy smiles centered together",
 ]
 
 
@@ -87,9 +87,10 @@ def _build_concise_scene_prompt(story_pkg: StoryPackage, scene: StoryScene) -> s
         parts.append(f"in {world}")
 
     parts.append(
-        "big glossy expressive Disney cartoon eyes, hilarious cartoon facial expressions, "
-        "vibrant saturated colors, bright sunny cinematic lighting, crisp 3D fur and textures, "
-        "high quality studio render, no text, no letters, no speech bubbles, no watermark"
+        "adorable clean symmetrical Disney Pixar 3D character faces, crisp clear glossy eyes with clean pupils, "
+        "charming friendly kid-safe expressions, smooth soft 3D shading and fur textures, "
+        "bright sunny cinema lighting, shallow depth of field, studio film still, "
+        "no deformed faces, no extra eyes, no text, no letters, no speech bubbles, no watermark"
     )
     return ", ".join(parts)
 
