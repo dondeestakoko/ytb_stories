@@ -48,20 +48,11 @@ class StoryScene(BaseModel):
     )
     visual_prompt: str = Field(
         description=(
-            "Detailed English prompt for a clean, adorable Walt Disney / Pixar 3D animated movie frame. "
-            "Use WAIST-UP or MEDIUM CLOSE-UP framing so character faces are large, symmetrical, and crystal-clear. "
-            "Use warm, charming, friendly expressions (happy smile, cute curious look, cheerful grin, joyful laugh — "
-            "NEVER distorted, scary, or extreme contorted faces!). Alternate between solo close-ups and "
-            "clear side-by-side waist-up two-shots."
+            "Detailed English prompt for a 3D Disney/Pixar animated comedy movie frame. "
+            "MUST START with the unique comedic action, slapstick pose, exaggerated facial expression, "
+            "and specific setting detail of this scene (so all 8 scenes look dramatically different!), "
+            "followed by the exact visual appearance of the hero and/or sidekick."
         )
-    )
-    motion_prompt: str = Field(
-        default="The adorable Disney 3D cartoon characters blink, smile warmly, nod, and gesture playfully with smooth cinematic studio animation.",
-        description=(
-            "Short English animation direction (12 to 22 words) for an AI Image-to-Video animator describing "
-            "smooth, natural cartoon movement (e.g., 'Quackers happily flaps his wings, blinks his bright blue eyes, "
-            "and bounces excitedly while Shelly nods and smiles warmly, smooth Pixar 3D animation')."
-        ),
     )
     camera_motion: Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "comic_pop"] = Field(
         description="Cartoon camera movement for this scene. Use 'comic_pop' for funny surprise reactions or punchlines!"
@@ -170,11 +161,9 @@ CRITICAL RULES YOU MUST FOLLOW:
      * Scene 7: Hero and Sidekick test the real idea together and succeed in a funny, joyful way!
      * Scene 8: Celebratory final laugh / punchline (`sfx="tada"`) + upbeat wrap-up!
    - Keep sentences super short, energetic, and easy for kids (5 to 16 words per dialogue line; 2 to 3 lines per scene; ~210-260 words total across all 8 scenes).
-2. 8 VISIBLY DISTINCT DISNEY/PIXAR ANIMATED SCENES WITH CLEAN, ADORABLE FACES:
-   - Keep `hero_visual_anchor` and `sidekick_visual_anchor` concise and vivid with distinct colors and signature props (e.g. bright red bow tie, round blue glasses).
-   - CRITICAL FACE QUALITY RULE: Always frame characters WAIST-UP or MEDIUM CLOSE-UP so their faces are large, symmetrical, crisp, and super cute (like Disney's Hexed, Zootopia, or Pixar). Use charming, friendly expressions (happy smile, curious head tilt, gentle surprise, cheerful laugh). NEVER ask for extreme contorted faces, jaw-dropped horror looks, or tiny distant full-body figures.
-   - Alternate between solo character focus shots (even cleaner faces!) and warm waist-up buddy two-shots.
-   - For every scene, also write a lively `motion_prompt` describing smooth 3D character animation (blinking, smiling, gesturing, bouncing, turning heads, sparkling environment).
+2. 8 VISIBLY DISTINCT DISNEY/PIXAR COMEDY SCENES WITH CONSISTENT CHARACTER DNA:
+   - Keep `hero_visual_anchor` and `sidekick_visual_anchor` concise and vivid with distinct colors and signature props (e.g. bright red bow tie, oversized round blue glasses).
+   - Every scene's `visual_prompt` MUST START with the unique slapstick action, exaggerated cartoon facial expression (jaw dropped, eyes wide as saucers, triumphant grin, tangled in bubbles, etc.), and specific sub-location, followed by the participating character(s).
    - Never include text, speech bubbles, letters, or watermarks in `visual_prompt`.
 3. NEVER REPEAT PAST STORIES OR CHARACTERS:
    - Invent a completely fresh comedy duo, species, names, setting, gag, and educational topic that do NOT overlap with the provided history blocklist.

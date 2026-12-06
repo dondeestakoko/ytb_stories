@@ -14,6 +14,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from src.config import (
     CLOUDFLARE_ACCOUNT_ID,
     CLOUDFLARE_API_TOKEN,
+    GEMINI_API_KEY,
+    GEMINI_IMAGE_MODEL,
     HF_TOKEN,
     IMAGE_PROVIDER,
     IMAGES_16X9_DIR,
@@ -27,6 +29,7 @@ from src.config import (
 from src.story_generator import StoryPackage, StoryScene
 
 # Runtime state flags so exhausted endpoints are skipped cleanly on subsequent scenes
+_GEMINI_IMAGE_QUOTA_EXHAUSTED = False
 _GEN_API_BALANCE_EXHAUSTED = False
 _LAST_CLASSIC_SUCCESS_TS = 0.0
 
@@ -37,14 +40,14 @@ HF_FLUX_SPACES = [
 ]
 
 SHOT_FRAMINGS = [
-    "Warm waist-up medium two-shot, characters facing camera cleanly in foreground",
-    "Charming medium close-up shot, faces large and crystal-clear in center",
-    "Dynamic waist-up action shot, clean expressive faces centered in foreground",
-    "Cute close-up character reaction shot, clear symmetrical face centered",
-    "Friendly waist-up conversation two-shot, both characters clearly framed in center",
-    "Bright medium close-up discovery shot, sparkling eyes and clear smiles centered",
-    "Joyful waist-up teamwork shot, both characters clearly framed in bright foreground",
-    "Cheerful celebratory waist-up finale shot, warm happy smiles centered together",
+    "Wide full-body establishing shot, characters centered together",
+    "Medium full-body comedy two-shot, characters centered together",
+    "Dynamic slapstick full-body action shot, characters centered",
+    "Hilarious expressive medium reaction shot, characters centered",
+    "Playful medium two-shot banter, characters close together in center",
+    "Excited eureka discovery medium shot, characters centered together",
+    "Joyful full-body teamwork triumph shot, characters centered",
+    "Cheerful comedic finale full-body shot, characters centered together",
 ]
 
 
@@ -87,10 +90,9 @@ def _build_concise_scene_prompt(story_pkg: StoryPackage, scene: StoryScene) -> s
         parts.append(f"in {world}")
 
     parts.append(
-        "adorable clean symmetrical Disney Pixar 3D character faces, crisp clear glossy eyes with clean pupils, "
-        "charming friendly kid-safe expressions, smooth soft 3D shading and fur textures, "
-        "bright sunny cinema lighting, shallow depth of field, studio film still, "
-        "no deformed faces, no extra eyes, no text, no letters, no speech bubbles, no watermark"
+        "big glossy expressive Disney cartoon eyes, hilarious cartoon facial expressions, "
+        "vibrant saturated colors, bright sunny cinematic lighting, crisp 3D fur and textures, "
+        "high quality studio render, no text, no letters, no speech bubbles, no watermark"
     )
     return ", ".join(parts)
 
@@ -352,9 +354,107 @@ def _derive_aspect_ratios_from_master(
     return img_16x9, img_9x16
 
 
-def _fetch_master_image(prompt: str, seed: int) -> Image.Image:
+def _fetch_gemini_image(
+    prompt: str,
+    reference_image_bytes: bytes | None = None,
+) -> Image.Image:
+    """
+    Generates a studio-grade Disney/Pixar 3D illustration directly via the Gemini API
+    (`gemini-3.1-flash-image` / `gemini-3.1-flash-lite-image`) using GEMINI_API_KEY.
+    When `reference_image_bytes` (Scene 1) is supplied, Gemini keeps the exact same
+    character faces, colors, and outfits across all 8 scenes.
+    """
+    global _GEMINI_IMAGE_QUOTA_EXHAUSTED
+    if not GEMINI_API_KEY:
+        raise ValueError("GEMINI_API_KEY is required for Gemini image generation.")
+
+    models_to_try = list(
+        dict.fromkeys(
+            [
+                GEMINI_IMAGE_MODEL,
+                "gemini-3.1-flash-image",
+                "gemini-3.1-flash-lite-image",
+                "gemini-2.5-flash-image",
+            ]
+        )
+    )
+
+    parts: list[dict] = []
+    if reference_image_bytes:
+        parts.append(
+            {
+                "inlineData": {
+                    "mimeType": "image/jpeg",
+                    "data": base64.b64encode(reference_image_bytes).decode("ascii"),
+                }
+            }
+        )
+        parts.append(
+            {
+                "text": (
+                    "Keep the EXACT same characters, faces, colors, and outfits from this reference image. "
+                    f"Generate the next movie scene: {prompt}"
+                )
+            }
+        )
+    else:
+        parts.append({"text": prompt})
+
+    payload = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {
+            "responseModalities": ["IMAGE"],
+            "imageConfig": {"aspectRatio": "4:3"},
+        },
+    }
+
+    last_err: Exception | None = None
+    quota_hits = 0
+    for model_name in models_to_try:
+        try:
+            resp = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                params={"key": GEMINI_API_KEY},
+                headers={"Content-Type": "application/json"},
+                json=payload,
+                timeout=90,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                for cand in data.get("candidates", []):
+                    for part in cand.get("content", {}).get("parts", []):
+                        inline = part.get("inlineData") or part.get("inline_data")
+                        if inline and inline.get("data"):
+                            raw_bytes = base64.b64decode(inline["data"])
+                            return Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+                last_err = RuntimeError(f"Gemini {model_name} returned no image data")
+            elif resp.status_code == 429:
+                quota_hits += 1
+                last_err = RuntimeError(f"Gemini {model_name} HTTP 429 (quota/billing required)")
+            else:
+                last_err = RuntimeError(f"Gemini {model_name} HTTP {resp.status_code}: {resp.text[:200]}")
+        except Exception as exc:
+            last_err = exc
+
+    if quota_hits == len(models_to_try):
+        _GEMINI_IMAGE_QUOTA_EXHAUSTED = True
+
+    raise RuntimeError(f"Gemini image generation unavailable: {last_err}")
+
+
+def _fetch_master_image(
+    prompt: str,
+    seed: int,
+    reference_image_bytes: bytes | None = None,
+) -> Image.Image:
     # 1024x768 (4:3) preserves generous headroom for 16:9 AND full vertical body framing for 9:16
     w, h = 1024, 768
+
+    if GEMINI_API_KEY and IMAGE_PROVIDER in ("auto", "gemini") and not _GEMINI_IMAGE_QUOTA_EXHAUSTED:
+        try:
+            return _fetch_gemini_image(prompt, reference_image_bytes=reference_image_bytes)
+        except Exception as exc:
+            print(f"        [Info] Gemini image unavailable ({exc}), falling back to free FLUX...")
 
     if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and IMAGE_PROVIDER in ("auto", "cloudflare"):
         try:
@@ -397,6 +497,7 @@ def generate_scene_images(story_pkg: StoryPackage) -> List[SceneImages]:
         f"[provider={IMAGE_PROVIDER} -> free FLUX.1-schnell]..."
     )
     results: List[SceneImages] = []
+    scene1_ref_bytes: bytes | None = None
 
     for scene in story_pkg.scenes:
         scene_seed = _story_seed(story_pkg.title, scene.scene_number)
@@ -405,8 +506,16 @@ def generate_scene_images(story_pkg: StoryPackage) -> List[SceneImages]:
         yt_path = IMAGES_16X9_DIR / f"scene_{scene.scene_number}_16x9.png"
         tt_path = IMAGES_9X16_DIR / f"scene_{scene.scene_number}_9x16.png"
 
-        print(f"      Scene {scene.scene_number}/{total_scenes}: Generating Disney/Pixar FLUX frame (seed={scene_seed})...")
-        master_img = _fetch_master_image(prompt=scene_prompt, seed=scene_seed)
+        print(f"      Scene {scene.scene_number}/{total_scenes}: Generating Disney/Pixar frame (seed={scene_seed})...")
+        master_img = _fetch_master_image(
+            prompt=scene_prompt,
+            seed=scene_seed,
+            reference_image_bytes=scene1_ref_bytes,
+        )
+        if scene.scene_number == 1:
+            buf = io.BytesIO()
+            master_img.convert("RGB").resize((768, 576), Image.Resampling.LANCZOS).save(buf, format="JPEG", quality=85)
+            scene1_ref_bytes = buf.getvalue()
         yt_img, tt_img = _derive_aspect_ratios_from_master(master_img)
 
         yt_img.save(yt_path, format="PNG")

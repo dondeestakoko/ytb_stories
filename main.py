@@ -19,7 +19,6 @@ from src.image_generator import SceneImages, generate_scene_images
 from src.story_generator import DialogueLine, StoryPackage, StoryScene, generate_story_package
 from src.tiktok_uploader_client import upload_to_tiktok
 from src.tts_generator import generate_narration_and_subtitles
-from src.video_animator import animate_scene_videos
 from src.video_maker import stitch_dual_videos
 from src.youtube_uploader import refresh_youtube_access_token, upload_both_to_youtube
 
@@ -303,13 +302,10 @@ def main() -> int:
                 record_history=not args.skip_upload,
             )
 
-        # Step 2: Generate 8x clean Disney/Pixar 3D cartoon keyframes (adapted to 16:9 & 9:16)
+        # Step 2: Generate 8x Disney/Pixar 3D cartoon illustrations (adapted to 16:9 & 9:16)
         scene_images = generate_scene_images(story_pkg)
 
-    # Step 2.5: Animate each scene keyframe into a real AI-animated cartoon MP4 clip ($0.00 HF ZeroGPU)
-    scene_videos = animate_scene_videos(story_pkg=story_pkg, scene_images=scene_images)
-
-    # Step 3 & 4: Synthesize multi-character cartoon voices + stitch 16:9 & 9:16 animated videos with music & SFX
+    # Step 3 & 4: Synthesize multi-character cartoon voices + stitch 16:9 & 9:16 videos with music & SFX
     rendered_videos: dict[str, tuple[Path, Path, Path]] = {}
     for lang in STORY_LANGUAGES:
         scene_audios, srt_path = generate_narration_and_subtitles(story_pkg, lang=lang)
@@ -318,7 +314,6 @@ def main() -> int:
             scene_images=scene_images,
             scene_audios=scene_audios,
             lang=lang,
-            scene_videos=scene_videos,
         )
         rendered_videos[lang] = (yt_mp4, tt_mp4, srt_path)
 

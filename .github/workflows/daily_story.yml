@@ -167,8 +167,6 @@ jobs:
           TTS_RATE: '+4%'
           STORY_LANGUAGES: en
           IMAGE_PROVIDER: auto
-          ENABLE_AI_VIDEO: 'true'
-          AI_VIDEO_CLIP_SECONDS: '4.0'
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}

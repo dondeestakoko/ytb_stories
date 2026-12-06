@@ -13,15 +13,15 @@ OUTPUT_DIR = BASE_DIR / "output"
 AUDIO_DIR = OUTPUT_DIR / "audio"
 IMAGES_16X9_DIR = OUTPUT_DIR / "images_16x9"
 IMAGES_9X16_DIR = OUTPUT_DIR / "images_9x16"
-VIDEOS_DIR = OUTPUT_DIR / "videos"
 
 # Ensure directories exist
-for directory in (DATA_DIR, OUTPUT_DIR, AUDIO_DIR, IMAGES_16X9_DIR, IMAGES_9X16_DIR, VIDEOS_DIR):
+for directory in (DATA_DIR, OUTPUT_DIR, AUDIO_DIR, IMAGES_16X9_DIR, IMAGES_9X16_DIR):
     directory.mkdir(parents=True, exist_ok=True)
 
-# Gemini LLM settings (gemini-3.8-flash is the current recommended Flash model)
+# Gemini LLM & Image settings
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
 
 # Edge-TTS settings (100% Free, no API key needed)
 # Multi-voice Disney-style cartoon cast: Narrator + Kid Hero + Comedic Sidekick
@@ -51,13 +51,11 @@ POLLINATIONS_IMAGE_MODEL = os.getenv(
 ).strip()
 TOGETHER_API_KEY = os.getenv("TOGETHER_API_KEY", "").strip()
 
-# Video rendering & Free AI Image-to-Video animation settings
+# Video rendering settings
 VIDEO_FPS = int(os.getenv("VIDEO_FPS", "24"))
 YOUTUBE_SIZE = (1920, 1080)  # Horizontal 16:9 for YouTube
 TIKTOK_SIZE = (1080, 1920)   # Vertical 9:16 for TikTok
 BURN_SUBTITLES = os.getenv("BURN_SUBTITLES", "true").strip().lower() == "true"
-ENABLE_AI_VIDEO = os.getenv("ENABLE_AI_VIDEO", "true").strip().lower() == "true"
-AI_VIDEO_CLIP_SECONDS = float(os.getenv("AI_VIDEO_CLIP_SECONDS", "4.0"))
 
 # YouTube API settings
 YOUTUBE_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID", "").strip()

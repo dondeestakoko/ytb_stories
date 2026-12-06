@@ -1,6 +1,5 @@
 import gc
 from pathlib import Path
-import re
 import subprocess
 from typing import Dict, List, Tuple
 import textwrap
@@ -342,83 +341,6 @@ def _build_motion_filter(
     )
 
 
-def _probe_video_duration(ffmpeg_exe: str, video_path: Path, default: float = 4.0) -> float:
-    """Reads an MP4 clip's duration cleanly from ffmpeg stderr without needing ffprobe."""
-    try:
-        proc = subprocess.run(
-            [ffmpeg_exe, "-i", str(video_path)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            timeout=15,
-        )
-        stderr_txt = proc.stderr.decode("utf-8", errors="ignore")
-        m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr_txt)
-        if m:
-            hrs, mins, secs = int(m.group(1)), int(m.group(2)), float(m.group(3))
-            dur = hrs * 3600.0 + mins * 60.0 + secs
-            if dur > 0.2:
-                return dur
-    except Exception:
-        pass
-    return default
-
-
-def _build_animated_video_filter(
-    width: int,
-    height: int,
-    clip_duration: float,
-    target_duration: float,
-    fade_in: bool,
-    fade_out: bool,
-) -> str:
-    """
-    Builds an FFmpeg filter graph that scales/crops a real AI-animated MP4 clip cleanly
-    to `width x height` (16:9 or centered 9:16) and smoothly matches `target_duration`
-    using gentle speed-matching or seamless forward+reverse ping-pong looping (zero jump cuts!).
-    """
-    base_scale = (
-        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-        f"crop={width}:{height},setsar=1,fps={VIDEO_FPS}"
-    )
-
-    if clip_duration >= target_duration - 0.05:
-        time_chain = f"[0:v]{base_scale},trim=duration={target_duration:.4f},setpts=PTS-STARTPTS[vbase]"
-    elif target_duration <= clip_duration * 1.42:
-        # Gentle cinematic slow-down so the clip fills the scene smoothly
-        pts_factor = target_duration / max(clip_duration, 0.25)
-        time_chain = (
-            f"[0:v]{base_scale},setpts={pts_factor:.4f}*PTS,"
-            f"trim=duration={target_duration:.4f},setpts=PTS-STARTPTS[vbase]"
-        )
-    else:
-        # Seamless forward + reverse ping-pong loop (no jump cuts!)
-        cycle_dur = max(clip_duration * 2.0, 0.5)
-        repeats = max(1, int((target_duration / cycle_dur) + 0.999))
-        if repeats == 1:
-            time_chain = (
-                f"[0:v]{base_scale}[vf];"
-                f"[vf]split[f0][r0];[r0]reverse[rv0];"
-                f"[f0][rv0]concat=n=2:v=1:a=0,trim=duration={target_duration:.4f},setpts=PTS-STARTPTS[vbase]"
-            )
-        else:
-            time_chain = (
-                f"[0:v]{base_scale}[vf];"
-                f"[vf]split[f0][r0];[r0]reverse[rv0];"
-                f"[f0][rv0]concat=n=2:v=1:a=0,loop=loop={repeats - 1}:size=32767:start=0,"
-                f"trim=duration={target_duration:.4f},setpts=PTS-STARTPTS[vbase]"
-            )
-
-    fades: List[str] = []
-    if fade_in:
-        fades.append("fade=t=in:st=0:d=0.18")
-    if fade_out:
-        fades.append(f"fade=t=out:st={max(0.0, target_duration - 0.35):.2f}:d=0.35")
-
-    if fades:
-        return f"{time_chain};[vbase]{','.join(fades)}[v0]"
-    return time_chain.replace("[vbase]", "[v0]")
-
-
 def _render_complete_video(
     story_pkg: StoryPackage,
     scene_images: List[SceneImages],
@@ -427,13 +349,12 @@ def _render_complete_video(
     output_filename: str,
     use_vertical: bool,
     master_wav_path: Path,
-    scene_videos: Dict[int, Path] | None = None,
 ) -> Path:
     """
     Ultra-low-RAM, blazing-fast pure FFmpeg scene-by-scene renderer:
-      1. Uses real AI-animated MP4 clips from `scene_videos` whenever available (falling back
-         to smooth `zoompan` on the clean Disney keyframe only if an animated clip is missing).
-      2. Overlays speaker-colored subtitles and opening/closing banners.
+      1. Saves compact RGBA PNGs for speaker-colored subtitles and title/recap banners.
+      2. Encodes each scene independently with native FFmpeg `zoompan` + `overlay` filters
+         (peak RAM < 30 MB, zero Python frame-buffer MemoryErrors).
       3. Concatenates all scenes losslessly (`-c:v copy`) and muxes the mastered voice + BGM + SFX track.
     """
     width, height = target_size
@@ -445,7 +366,6 @@ def _render_complete_video(
     audio_map: Dict[int, SceneAudioResult] = {
         sa.scene_number: sa for sa in scene_audios
     }
-    vid_map: Dict[int, Path] = scene_videos or {}
 
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     tmp_dir = AUDIO_DIR / f"render_{tag}"
@@ -480,10 +400,7 @@ def _render_complete_video(
         n_frames = max(1, int(round(duration * VIDEO_FPS)))
         scene_out = tmp_dir / f"scene_{scene.scene_number}.mp4"
 
-        anim_mp4 = vid_map.get(scene.scene_number)
-        use_animated_clip = bool(anim_mp4 and anim_mp4.exists())
-
-        inputs: List[str] = ["-i", str(anim_mp4 if use_animated_clip else img_map[scene.scene_number])]
+        inputs: List[str] = ["-i", str(img_map[scene.scene_number])]
         overlays: List[Tuple[int, int, float, float]] = []  # (input_idx, y_top, start_t, end_t)
         next_in = 1
 
@@ -507,24 +424,14 @@ def _render_complete_video(
                 overlays.append((next_in, y_top, cue.start, cue.end))
                 next_in += 1
 
-        if use_animated_clip:
-            clip_dur = _probe_video_duration(ffmpeg_exe, anim_mp4)
-            base_filter = _build_animated_video_filter(
-                width=width,
-                height=height,
-                clip_duration=clip_dur,
-                target_duration=duration,
-                fade_in=(scene_idx > 0),
-                fade_out=(scene_idx == total_scenes - 1),
-            )
-            filter_parts = [base_filter]
-        else:
-            motion_chain = _build_motion_filter(scene.camera_motion, width, height, n_frames)
-            if scene_idx > 0:
-                motion_chain += ",fade=t=in:st=0:d=0.16"
-            if scene_idx == total_scenes - 1:
-                motion_chain += f",fade=t=out:st={max(0.0, duration - 0.35):.2f}:d=0.35"
-            filter_parts = [f"[0:v]{motion_chain}[v0]"]
+        motion_chain = _build_motion_filter(scene.camera_motion, width, height, n_frames)
+        # Subtle 0.16s fade-in on scenes 2..N for smooth cinematic scene cuts
+        if scene_idx > 0:
+            motion_chain += ",fade=t=in:st=0:d=0.16"
+        if scene_idx == total_scenes - 1:
+            motion_chain += f",fade=t=out:st={max(0.0, duration - 0.35):.2f}:d=0.35"
+
+        filter_parts = [f"[0:v]{motion_chain}[v0]"]
         cur_label = "v0"
         for o_idx, (inp_i, y_top, st_t, en_t) in enumerate(overlays, start=1):
             nxt_label = f"v{o_idx}"
@@ -614,7 +521,6 @@ def stitch_dual_videos(
     scene_images: List[SceneImages],
     scene_audios: List[SceneAudioResult],
     lang: str = "en",
-    scene_videos: Dict[int, Path] | None = None,
 ) -> Tuple[Path, Path]:
     """
     Renders both:
@@ -625,10 +531,9 @@ def stitch_dual_videos(
     yt_filename = f"final_story{suffix}_youtube_16x9.mp4"
     tt_filename = f"final_story{suffix}_tiktok_9x16.mp4"
 
-    anim_count = len(scene_videos or {})
     print(
         f"[4/5] Stitching [{lang.upper()}] Disney-style cartoon videos "
-        f"({anim_count}/{len(story_pkg.scenes)} AI-animated clips + multi-voice dialogue + music + SFX + subtitles)..."
+        "(multi-voice dialogue + cartoon music + SFX + speaker subtitles)..."
     )
 
     audio_map: Dict[int, SceneAudioResult] = {sa.scene_number: sa for sa in scene_audios}
@@ -647,7 +552,6 @@ def stitch_dual_videos(
         output_filename=yt_filename,
         use_vertical=False,
         master_wav_path=master_wav_path,
-        scene_videos=scene_videos,
     )
 
     print(f"      -> Rendering [{lang.upper()}] Vertical 9:16 video ({TIKTOK_SIZE[0]}x{TIKTOK_SIZE[1]})...")
@@ -659,7 +563,6 @@ def stitch_dual_videos(
         output_filename=tt_filename,
         use_vertical=True,
         master_wav_path=master_wav_path,
-        scene_videos=scene_videos,
     )
 
     if lang == "en":
