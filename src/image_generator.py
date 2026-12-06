@@ -254,7 +254,7 @@ def _fetch_pollinations_image(prompt: str, width: int, height: int, seed: int) -
             time.sleep(wait_gap)
 
     last_err: Exception | None = None
-    for attempt in range(4):
+    for attempt in range(7):
         try:
             resp = requests.get(
                 classic_url,
@@ -265,11 +265,11 @@ def _fetch_pollinations_image(prompt: str, width: int, height: int, seed: int) -
                 _LAST_CLASSIC_SUCCESS_TS = time.time()
                 return Image.open(io.BytesIO(resp.content)).convert("RGB")
             last_err = RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
-            wait_sec = _parse_retry_after_seconds(resp.text, default_wait=46) if resp.status_code in (402, 429) else 12
+            wait_sec = _parse_retry_after_seconds(resp.text, default_wait=46) if resp.status_code in (402, 429) else 15
             time.sleep(wait_sec)
         except Exception as exc:
             last_err = exc
-            time.sleep(10)
+            time.sleep(12)
 
     raise RuntimeError(f"Pollinations image generation failed: {last_err}")
 
@@ -450,7 +450,7 @@ def _fetch_master_image(
     # 1024x768 (4:3) preserves generous headroom for 16:9 AND full vertical body framing for 9:16
     w, h = 1024, 768
 
-    if GEMINI_API_KEY and IMAGE_PROVIDER in ("auto", "gemini") and not _GEMINI_IMAGE_QUOTA_EXHAUSTED:
+    if GEMINI_API_KEY and IMAGE_PROVIDER == "gemini" and not _GEMINI_IMAGE_QUOTA_EXHAUSTED:
         try:
             return _fetch_gemini_image(prompt, reference_image_bytes=reference_image_bytes)
         except Exception as exc:
