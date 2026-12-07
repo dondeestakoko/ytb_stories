@@ -138,77 +138,82 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
     Automatically uses `HF_TOKEN` (free HF account = 5x ZeroGPU quota) when configured.
     """
     last_err: Exception | None = None
-    headers = {"Content-Type": "application/json", "User-Agent": "YtbStoriesDisneyBot/2.0"}
-    stream_headers = {"User-Agent": "YtbStoriesDisneyBot/2.0"}
-    if HF_TOKEN:
-        headers["Authorization"] = f"Bearer {HF_TOKEN}"
-        stream_headers["Authorization"] = f"Bearer {HF_TOKEN}"
+    # Try authenticated HF_TOKEN first (5x ZeroGPU quota), then anonymous GitHub runner IP
+    # (+2-3 extra ZeroGPU images) so an 8-scene daily episode fits within free ZeroGPU limits.
+    auth_modes = [True, False] if HF_TOKEN else [False]
 
-    for space_url, api_path, payload_mode in HF_FLUX_SPACES:
-        call_url = f"{space_url}/gradio_api/call{api_path}"
-        data_args = (
-            [prompt[:900]]
-            if payload_mode == "prompt_only"
-            else [prompt[:900], int(seed), False, int(width), int(height), 4]
-        )
-        for attempt in range(3):
-            try:
-                resp = requests.post(
-                    call_url,
-                    json={"data": data_args},
-                    headers=headers,
-                    timeout=30,
-                )
-                if resp.status_code != 200:
-                    last_err = RuntimeError(f"HF Space call HTTP {resp.status_code}: {resp.text[:200]}")
-                    time.sleep(2)
-                    continue
+    for use_auth in auth_modes:
+        headers = {"Content-Type": "application/json", "User-Agent": "YtbStoriesDisneyBot/2.0"}
+        stream_headers = {"User-Agent": "YtbStoriesDisneyBot/2.0"}
+        if use_auth and HF_TOKEN:
+            headers["Authorization"] = f"Bearer {HF_TOKEN}"
+            stream_headers["Authorization"] = f"Bearer {HF_TOKEN}"
 
-                event_id = resp.json().get("event_id")
-                if not event_id:
-                    last_err = RuntimeError(f"HF Space missing event_id: {resp.text[:200]}")
-                    continue
+        for space_url, api_path, payload_mode in HF_FLUX_SPACES:
+            call_url = f"{space_url}/gradio_api/call{api_path}"
+            data_args = (
+                [prompt[:900]]
+                if payload_mode == "prompt_only"
+                else [prompt[:900], int(seed), False, int(width), int(height), 4]
+            )
+            for attempt in range(2):
+                try:
+                    resp = requests.post(
+                        call_url,
+                        json={"data": data_args},
+                        headers=headers,
+                        timeout=30,
+                    )
+                    if resp.status_code != 200:
+                        last_err = RuntimeError(f"HF Space call HTTP {resp.status_code}: {resp.text[:200]}")
+                        time.sleep(2)
+                        continue
 
-                stream_url = f"{call_url}/{event_id}"
-                s_resp = requests.get(stream_url, headers=stream_headers, timeout=120)
-                if s_resp.status_code != 200:
-                    last_err = RuntimeError(f"HF Space stream HTTP {s_resp.status_code}: {s_resp.text[:200]}")
-                    time.sleep(2)
-                    continue
+                    event_id = resp.json().get("event_id")
+                    if not event_id:
+                        last_err = RuntimeError(f"HF Space missing event_id: {resp.text[:200]}")
+                        continue
 
-                # Parse Gradio SSE response for `event: complete` + `data: [...]`
-                img_url: str | None = None
-                lines = s_resp.text.splitlines()
-                for idx, line in enumerate(lines):
-                    if line.startswith("event: error"):
-                        err_data = lines[idx + 1] if idx + 1 < len(lines) else "unknown error"
-                        raise RuntimeError(f"HF Space returned error event: {err_data[:250]}")
-                    if line.startswith("data:"):
-                        raw_data = line[len("data:") :].strip()
-                        try:
-                            parsed = json.loads(raw_data)
-                            if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
-                                img_url = parsed[0].get("url")
-                                if not img_url and parsed[0].get("path"):
-                                    img_url = f"{space_url}/gradio_api/file={parsed[0]['path']}"
-                        except json.JSONDecodeError:
-                            continue
+                    stream_url = f"{call_url}/{event_id}"
+                    s_resp = requests.get(stream_url, headers=stream_headers, timeout=120)
+                    if s_resp.status_code != 200:
+                        last_err = RuntimeError(f"HF Space stream HTTP {s_resp.status_code}: {s_resp.text[:200]}")
+                        time.sleep(2)
+                        continue
 
-                if not img_url:
-                    last_err = RuntimeError(f"HF Space returned no image URL: {s_resp.text[:300]}")
-                    time.sleep(2)
-                    continue
+                    img_url: str | None = None
+                    lines = s_resp.text.splitlines()
+                    for idx, line in enumerate(lines):
+                        if line.startswith("event: error"):
+                            err_data = lines[idx + 1] if idx + 1 < len(lines) else "unknown error"
+                            raise RuntimeError(f"HF Space returned error event: {err_data[:250]}")
+                        if line.startswith("data:"):
+                            raw_data = line[len("data:") :].strip()
+                            try:
+                                parsed = json.loads(raw_data)
+                                if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+                                    img_url = parsed[0].get("url")
+                                    if not img_url and parsed[0].get("path"):
+                                        img_url = f"{space_url}/gradio_api/file={parsed[0]['path']}"
+                            except json.JSONDecodeError:
+                                continue
 
-                img_resp = requests.get(img_url, timeout=45)
-                img_resp.raise_for_status()
-                if len(img_resp.content) > 4096:
-                    return Image.open(io.BytesIO(img_resp.content)).convert("RGB")
-                last_err = RuntimeError(f"Downloaded image too small ({len(img_resp.content)} bytes)")
-            except Exception as exc:
-                last_err = exc
-                wait_sec = 5 * (attempt + 1)
-                print(f"        [HF FLUX Info] {space_url} attempt {attempt + 1}/3: {exc} (retrying in {wait_sec}s)")
-                time.sleep(wait_sec)
+                    if not img_url:
+                        last_err = RuntimeError(f"HF Space returned no image URL: {s_resp.text[:300]}")
+                        time.sleep(2)
+                        continue
+
+                    img_resp = requests.get(img_url, timeout=45)
+                    img_resp.raise_for_status()
+                    if len(img_resp.content) > 4096:
+                        return Image.open(io.BytesIO(img_resp.content)).convert("RGB")
+                    last_err = RuntimeError(f"Downloaded image too small ({len(img_resp.content)} bytes)")
+                except Exception as exc:
+                    last_err = exc
+                    wait_sec = 4 * (attempt + 1)
+                    mode_tag = "HF_TOKEN" if use_auth else "anon-IP"
+                    print(f"        [HF FLUX {mode_tag}] {space_url} attempt {attempt + 1}/2: {exc} (retrying in {wait_sec}s)")
+                    time.sleep(wait_sec)
 
     raise RuntimeError(f"All free HF FLUX.1-schnell Spaces failed: {last_err}")
 
