@@ -1,10 +1,9 @@
-name: Every-2-Days Disney Kids Story Generator (YouTube + TikTok)
+name: Daily Disney Kids Story Generator (YouTube + TikTok)
 
 on:
   schedule:
     # 3 staggered daily cron slots (off-peak + afternoon + evening backup) so GitHub Actions
-    # queue load never drops a scheduled publish day. The built-in 2-day guard below ensures
-    # a new episode is published strictly once every 2 days (cleanly across 28/30/31-day months).
+    # queue load never drops a day. The built-in daily guard below ensures strictly 1 episode/day.
     - cron: '23 7 * * *'
     - cron: '37 13 * * *'
     - cron: '47 18 * * *'
@@ -37,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check every-2-days publish guard (prevents daily posting & duplicate backup slots)
+      - name: Check daily publish guard (prevents duplicate backup slots on the same day)
         id: publish_guard
         if: github.event_name == 'schedule'
         env:
@@ -70,16 +69,16 @@ jobs:
                   if dates:
                       last_pub = max(dates)
                       days_since = (today_date - last_pub).days
-                      if days_since < 2:
+                      if days_since < 1:
                           print(
-                              f"Last episode was published on {last_pub.isoformat()} "
-                              f"({days_since} day(s) ago). Every-2-days cadence active — skipping."
+                              f"Last episode was already published today ({last_pub.isoformat()}). "
+                              "Daily cadence active — skipping backup slot."
                           )
                           already_done = True
                       else:
                           print(
                               f"Last episode was published on {last_pub.isoformat()} "
-                              f"({days_since} day(s) ago >= 2). Ready to publish today ({today_str})!"
+                              f"({days_since} day(s) ago >= 1). Ready to publish today ({today_str})!"
                           )
               except Exception as e:
                   print(f"Warning: could not parse {history_path} ({e}).")

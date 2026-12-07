@@ -34,8 +34,11 @@ _GEN_API_BALANCE_EXHAUSTED = False
 _LAST_CLASSIC_SUCCESS_TS = 0.0
 
 # Free public Hugging Face FLUX.1-schnell Gradio Spaces (0.00 USD, studio Disney/Pixar quality, no watermark)
+# Each tuple: (space_url, api_path, payload_mode)
 HF_FLUX_SPACES = [
-    ("https://black-forest-labs-flux-1-schnell.hf.space", "/infer"),
+    ("https://black-forest-labs-flux-1-schnell.hf.space", "/infer", "full"),
+    ("https://evalstate-flux1-schnell.hf.space", "/infer", "full"),
+    ("https://carrekop10-flux-1-schnell-t2i.hf.space", "/predict", "prompt_only"),
 ]
 
 SHOT_FRAMINGS = [
@@ -141,13 +144,18 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
         headers["Authorization"] = f"Bearer {HF_TOKEN}"
         stream_headers["Authorization"] = f"Bearer {HF_TOKEN}"
 
-    for space_url, api_path in HF_FLUX_SPACES:
+    for space_url, api_path, payload_mode in HF_FLUX_SPACES:
         call_url = f"{space_url}/gradio_api/call{api_path}"
-        for attempt in range(4):
+        data_args = (
+            [prompt[:900]]
+            if payload_mode == "prompt_only"
+            else [prompt[:900], int(seed), False, int(width), int(height), 4]
+        )
+        for attempt in range(3):
             try:
                 resp = requests.post(
                     call_url,
-                    json={"data": [prompt[:900], int(seed), False, int(width), int(height), 4]},
+                    json={"data": data_args},
                     headers=headers,
                     timeout=30,
                 )
@@ -198,8 +206,8 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
                 last_err = RuntimeError(f"Downloaded image too small ({len(img_resp.content)} bytes)")
             except Exception as exc:
                 last_err = exc
-                wait_sec = 4 * (attempt + 1)
-                print(f"        [HF FLUX Info] {space_url} attempt {attempt + 1}/4: {exc} (retrying in {wait_sec}s)")
+                wait_sec = 5 * (attempt + 1)
+                print(f"        [HF FLUX Info] {space_url} attempt {attempt + 1}/3: {exc} (retrying in {wait_sec}s)")
                 time.sleep(wait_sec)
 
     raise RuntimeError(f"All free HF FLUX.1-schnell Spaces failed: {last_err}")
@@ -513,6 +521,7 @@ def generate_scene_images(story_pkg: StoryPackage) -> List[SceneImages]:
 
         yt_img.save(yt_path, format="PNG")
         tt_img.save(tt_path, format="PNG")
+        time.sleep(2)
 
         results.append(
             SceneImages(
