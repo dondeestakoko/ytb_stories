@@ -33,10 +33,9 @@ _GEMINI_IMAGE_QUOTA_EXHAUSTED = False
 _GEN_API_BALANCE_EXHAUSTED = False
 _LAST_CLASSIC_SUCCESS_TS = 0.0
 
-# Free public Hugging Face FLUX.1-schnell Gradio Spaces (0.00 USD, no API key, no watermark)
+# Free public Hugging Face FLUX.1-schnell Gradio Spaces (0.00 USD, studio Disney/Pixar quality, no watermark)
 HF_FLUX_SPACES = [
     ("https://black-forest-labs-flux-1-schnell.hf.space", "/infer"),
-    ("https://mukaist-flux-1-schnell.hf.space", "/infer"),
 ]
 
 SHOT_FRAMINGS = [
@@ -144,7 +143,7 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
 
     for space_url, api_path in HF_FLUX_SPACES:
         call_url = f"{space_url}/gradio_api/call{api_path}"
-        for attempt in range(2):
+        for attempt in range(4):
             try:
                 resp = requests.post(
                     call_url,
@@ -199,8 +198,9 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
                 last_err = RuntimeError(f"Downloaded image too small ({len(img_resp.content)} bytes)")
             except Exception as exc:
                 last_err = exc
-                print(f"        [HF FLUX Info] {space_url} attempt {attempt + 1}/2: {exc}")
-                time.sleep(2)
+                wait_sec = 4 * (attempt + 1)
+                print(f"        [HF FLUX Info] {space_url} attempt {attempt + 1}/4: {exc} (retrying in {wait_sec}s)")
+                time.sleep(wait_sec)
 
     raise RuntimeError(f"All free HF FLUX.1-schnell Spaces failed: {last_err}")
 
@@ -474,16 +474,9 @@ def _fetch_master_image(
         except Exception as exc:
             print(f"        [Info] Pollinations Gen unavailable ({exc}), using free HF FLUX.1-schnell...")
 
-    try:
-        return _fetch_hf_flux_image(prompt, w, h, seed)
-    except Exception as hf_exc:
-        print(f"        [Warning] HF FLUX.1-schnell unavailable ({hf_exc}), falling back to Pollinations...")
-
-    try:
-        return _fetch_pollinations_image(prompt, w, h, seed)
-    except Exception as exc:
-        print(f"        [Warning] Using fallback cartoon canvas due to error: {exc}")
-        return _generate_fallback_storybook_canvas(w, h, seed)
+    # Primary studio-grade free FLUX.1-schnell via Hugging Face (with HF_TOKEN = 5x ZeroGPU quota)
+    # Never fall back to low-quality Pollinations Classic or blank gradients that ruin the video!
+    return _fetch_hf_flux_image(prompt, w, h, seed)
 
 
 def generate_scene_images(story_pkg: StoryPackage) -> List[SceneImages]:
