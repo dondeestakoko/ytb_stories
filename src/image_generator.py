@@ -30,6 +30,7 @@ from src.story_generator import StoryPackage, StoryScene
 
 # Runtime state flags so exhausted endpoints are skipped cleanly on subsequent scenes
 _GEMINI_IMAGE_QUOTA_EXHAUSTED = False
+_HF_TOKEN_QUOTA_EXHAUSTED = False
 _GEN_API_BALANCE_EXHAUSTED = False
 _LAST_CLASSIC_SUCCESS_TS = 0.0
 
@@ -135,12 +136,12 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
     """
     Generates a crisp, studio-grade FLUX.1-schnell 3D Disney/Pixar image using free public
     Hugging Face Gradio Spaces via pure HTTP (`requests`, zero extra dependencies, $0.00).
-    Automatically uses `HF_TOKEN` (free HF account = 5x ZeroGPU quota) when configured.
+    Automatically uses `HF_TOKEN` (free HF account = 5x ZeroGPU quota) first, then falls back
+    to the fresh GitHub runner's anonymous IP quota if the token's 24h quota runs out mid-episode.
     """
+    global _HF_TOKEN_QUOTA_EXHAUSTED
     last_err: Exception | None = None
-    # Try authenticated HF_TOKEN first (5x ZeroGPU quota), then anonymous GitHub runner IP
-    # (+2-3 extra ZeroGPU images) so an 8-scene daily episode fits within free ZeroGPU limits.
-    auth_modes = [True, False] if HF_TOKEN else [False]
+    auth_modes = [True, False] if (HF_TOKEN and not _HF_TOKEN_QUOTA_EXHAUSTED) else [False]
 
     for use_auth in auth_modes:
         headers = {"Content-Type": "application/json", "User-Agent": "YtbStoriesDisneyBot/2.0"}
@@ -149,6 +150,7 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
             headers["Authorization"] = f"Bearer {HF_TOKEN}"
             stream_headers["Authorization"] = f"Bearer {HF_TOKEN}"
 
+        space_errors_for_mode = 0
         for space_url, api_path, payload_mode in HF_FLUX_SPACES:
             call_url = f"{space_url}/gradio_api/call{api_path}"
             data_args = (
@@ -210,10 +212,15 @@ def _fetch_hf_flux_image(prompt: str, width: int, height: int, seed: int) -> Ima
                     last_err = RuntimeError(f"Downloaded image too small ({len(img_resp.content)} bytes)")
                 except Exception as exc:
                     last_err = exc
+                    space_errors_for_mode += 1
                     wait_sec = 4 * (attempt + 1)
                     mode_tag = "HF_TOKEN" if use_auth else "anon-IP"
                     print(f"        [HF FLUX {mode_tag}] {space_url} attempt {attempt + 1}/2: {exc} (retrying in {wait_sec}s)")
                     time.sleep(wait_sec)
+
+        if use_auth and space_errors_for_mode >= len(HF_FLUX_SPACES) * 2:
+            print("        [HF FLUX Info] HF_TOKEN 24h ZeroGPU quota reached; switching remaining scenes to runner anon-IP quota.")
+            _HF_TOKEN_QUOTA_EXHAUSTED = True
 
     raise RuntimeError(f"All free HF FLUX.1-schnell Spaces failed: {last_err}")
 

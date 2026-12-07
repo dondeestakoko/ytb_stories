@@ -2,11 +2,11 @@ name: Daily Disney Kids Story Generator (YouTube + TikTok)
 
 on:
   schedule:
-    # 3 staggered daily cron slots (off-peak + afternoon + evening backup) so GitHub Actions
-    # queue load never drops a day. The built-in daily guard below ensures strictly 1 episode/day.
-    - cron: '23 7 * * *'
-    - cron: '37 13 * * *'
+    # 3 staggered afternoon/evening daily cron slots (spaced 24h+ apart so HF ZeroGPU 24h quota
+    # always fully resets before each daily episode). Built-in daily guard ensures strictly 1 episode/day.
+    - cron: '15 14 * * *'
     - cron: '47 18 * * *'
+    - cron: '15 21 * * *'
   workflow_dispatch:
     inputs:
       custom_theme:
