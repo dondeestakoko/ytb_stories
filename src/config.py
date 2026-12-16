@@ -13,9 +13,10 @@ OUTPUT_DIR = BASE_DIR / "output"
 AUDIO_DIR = OUTPUT_DIR / "audio"
 IMAGES_16X9_DIR = OUTPUT_DIR / "images_16x9"
 IMAGES_9X16_DIR = OUTPUT_DIR / "images_9x16"
+VIDEOS_DIR = OUTPUT_DIR / "videos"
 
 # Ensure directories exist
-for directory in (DATA_DIR, OUTPUT_DIR, AUDIO_DIR, IMAGES_16X9_DIR, IMAGES_9X16_DIR):
+for directory in (DATA_DIR, OUTPUT_DIR, AUDIO_DIR, IMAGES_16X9_DIR, IMAGES_9X16_DIR, VIDEOS_DIR):
     directory.mkdir(parents=True, exist_ok=True)
 
 # Gemini LLM & Image settings
@@ -51,11 +52,17 @@ POLLINATIONS_IMAGE_MODEL = os.getenv(
 ).strip()
 TOGETHER_API_KEY = os.getenv("TOGETHER_API_KEY", "").strip()
 
-# Video rendering settings
+# Video rendering & Pollinations Seedance AI Video Animation settings
 VIDEO_FPS = int(os.getenv("VIDEO_FPS", "24"))
 YOUTUBE_SIZE = (1920, 1080)  # Horizontal 16:9 for YouTube
 TIKTOK_SIZE = (1080, 1920)   # Vertical 9:16 for TikTok
 BURN_SUBTITLES = os.getenv("BURN_SUBTITLES", "true").strip().lower() == "true"
+ENABLE_AI_VIDEO = os.getenv("ENABLE_AI_VIDEO", "true").strip().lower() == "true"
+POLLINATIONS_VIDEO_MODEL = os.getenv(
+    "POLLINATIONS_VIDEO_MODEL", "bytedance/seedance-1-pro-fast"
+).strip()
+AI_VIDEO_CLIP_SECONDS = int(os.getenv("AI_VIDEO_CLIP_SECONDS", "5"))
+AI_VIDEO_RESOLUTION = os.getenv("AI_VIDEO_RESOLUTION", "720p").strip()
 
 # YouTube API settings
 YOUTUBE_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID", "").strip()

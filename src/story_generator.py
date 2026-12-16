@@ -49,10 +49,18 @@ class StoryScene(BaseModel):
     visual_prompt: str = Field(
         description=(
             "Detailed English prompt for a 3D Disney/Pixar animated comedy movie frame. "
-            "MUST START with the unique comedic action, slapstick pose, exaggerated facial expression, "
+            "MUST START with the unique comedic action, slapstick pose, expressive friendly Disney face, "
             "and specific setting detail of this scene (so all 8 scenes look dramatically different!), "
             "followed by the exact visual appearance of the hero and/or sidekick."
         )
+    )
+    motion_prompt: str = Field(
+        default="The adorable Disney 3D cartoon characters blink, smile warmly, gesture playfully, and move naturally with fluid studio animation.",
+        description=(
+            "Short English animation direction (12 to 22 words) for Seedance Image-to-Video describing "
+            "smooth, expressive 3D cartoon movement (e.g., 'Quackers flaps his wings excitedly, blinks his big blue eyes, "
+            "and hops forward while Shelly nods and laughs warmly, smooth Disney Pixar 3D animation')."
+        ),
     )
     camera_motion: Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "comic_pop"] = Field(
         description="Cartoon camera movement for this scene. Use 'comic_pop' for funny surprise reactions or punchlines!"

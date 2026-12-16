@@ -232,6 +232,42 @@ def _parse_retry_after_seconds(error_text: str, default_wait: int = 46) -> int:
     return default_wait
 
 
+def _fetch_pollinations_gen_only(prompt: str, width: int, height: int, seed: int) -> Image.Image:
+    """Fast studio-grade FLUX.1-schnell via authenticated `gen.pollinations.ai` (~$0.002/image, never touches Classic)."""
+    global _GEN_API_BALANCE_EXHAUSTED
+    trimmed_prompt = prompt[:650].strip()
+    encoded_prompt = urllib.parse.quote(trimmed_prompt, safe="")
+    model_chain = urllib.parse.quote(POLLINATIONS_IMAGE_MODEL, safe=",/")
+    gen_url = (
+        f"https://gen.pollinations.ai/image/{encoded_prompt}"
+        f"?model={model_chain}&width={width}&height={height}&seed={seed}"
+    )
+    last_err: Exception | None = None
+    for attempt in range(3):
+        try:
+            resp = requests.get(
+                gen_url,
+                headers={
+                    "Authorization": f"Bearer {POLLINATIONS_API_KEY}",
+                    "User-Agent": "YtbStoriesDisneyBot/2.0",
+                },
+                timeout=75,
+            )
+            if resp.status_code == 200 and len(resp.content) > 4096:
+                return Image.open(io.BytesIO(resp.content)).convert("RGB")
+            if resp.status_code in (401, 402, 403):
+                _GEN_API_BALANCE_EXHAUSTED = True
+                raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+            last_err = RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+            time.sleep(3 * (attempt + 1))
+        except Exception as exc:
+            last_err = exc
+            if _GEN_API_BALANCE_EXHAUSTED:
+                raise
+            time.sleep(3 * (attempt + 1))
+    raise RuntimeError(f"gen.pollinations.ai failed: {last_err}")
+
+
 def _fetch_pollinations_image(prompt: str, width: int, height: int, seed: int) -> Image.Image:
     """Fallback image fetcher via Pollinations Gen API -> Classic endpoint."""
     global _GEN_API_BALANCE_EXHAUSTED, _LAST_CLASSIC_SUCCESS_TS
@@ -488,11 +524,11 @@ def _fetch_master_image(
         except Exception as exc:
             print(f"        [Warning] Together AI failed ({exc}), falling back to free HF FLUX.1-schnell...")
 
-    if IMAGE_PROVIDER == "pollinations" and POLLINATIONS_API_KEY and not _GEN_API_BALANCE_EXHAUSTED:
+    if POLLINATIONS_API_KEY and IMAGE_PROVIDER in ("auto", "pollinations") and not _GEN_API_BALANCE_EXHAUSTED:
         try:
-            return _fetch_pollinations_image(prompt, w, h, seed)
+            return _fetch_pollinations_gen_only(prompt, w, h, seed)
         except Exception as exc:
-            print(f"        [Info] Pollinations Gen unavailable ({exc}), using free HF FLUX.1-schnell...")
+            print(f"        [Info] Pollinations Gen unavailable ({exc}), falling back to free HF FLUX.1-schnell...")
 
     # Primary studio-grade free FLUX.1-schnell via Hugging Face (with HF_TOKEN = 5x ZeroGPU quota)
     # Never fall back to low-quality Pollinations Classic or blank gradients that ruin the video!
