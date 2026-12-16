@@ -70,6 +70,7 @@ YOUTUBE_CLIENT_SECRET = os.getenv("YOUTUBE_CLIENT_SECRET", "").strip()
 YOUTUBE_REFRESH_TOKEN = os.getenv("YOUTUBE_REFRESH_TOKEN", "").strip()
 YOUTUBE_PRIVACY_STATUS = os.getenv("YOUTUBE_PRIVACY_STATUS", "public").strip()
 YOUTUBE_MADE_FOR_KIDS = os.getenv("YOUTUBE_MADE_FOR_KIDS", "false").strip().lower() == "true"
+YOUTUBE_UPLOAD_NORMAL = os.getenv("YOUTUBE_UPLOAD_NORMAL", "false").strip().lower() == "true"
 YOUTUBE_UPLOAD_SHORT = os.getenv("YOUTUBE_UPLOAD_SHORT", "true").strip().lower() == "true"
 
 # TikTok Upload settings

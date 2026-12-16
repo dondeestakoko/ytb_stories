@@ -9,6 +9,7 @@ from src.config import (
     YOUTUBE_MADE_FOR_KIDS,
     YOUTUBE_PRIVACY_STATUS,
     YOUTUBE_REFRESH_TOKEN,
+    YOUTUBE_UPLOAD_NORMAL,
     YOUTUBE_UPLOAD_SHORT,
 )
 from src.story_generator import StoryPackage
@@ -190,16 +191,16 @@ def upload_to_youtube(
 
 
 def upload_both_to_youtube(
-    normal_video_path: Path,
+    normal_video_path: Path | None,
     short_video_path: Path,
     story_pkg: StoryPackage,
     lang: str = "en",
     access_token: str | None = None,
 ) -> tuple[str | None, str | None]:
     """
-    Uploads BOTH for a given language (`en` or `fr`):
-      1. The 16:9 horizontal video as a normal YouTube video.
-      2. The 9:16 vertical video as a YouTube Short (#Shorts).
+    Uploads enabled YouTube formats for a given language (`en` or `fr`):
+      1. Optional 16:9 horizontal video (only if YOUTUBE_UPLOAD_NORMAL=true).
+      2. 9:16 vertical YouTube Short (#Shorts) if YOUTUBE_UPLOAD_SHORT=true.
     Reuses a single OAuth access_token refresh across uploads.
     """
     if not (YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN):
@@ -209,16 +210,18 @@ def upload_both_to_youtube(
     if not access_token:
         access_token = refresh_youtube_access_token()
 
-    normal_url = upload_to_youtube(
-        video_path=normal_video_path,
-        story_pkg=story_pkg,
-        is_short=False,
-        access_token=access_token,
-        lang=lang,
-    )
+    normal_url = None
+    if YOUTUBE_UPLOAD_NORMAL and normal_video_path and normal_video_path.exists():
+        normal_url = upload_to_youtube(
+            video_path=normal_video_path,
+            story_pkg=story_pkg,
+            is_short=False,
+            access_token=access_token,
+            lang=lang,
+        )
 
     short_url = None
-    if YOUTUBE_UPLOAD_SHORT:
+    if YOUTUBE_UPLOAD_SHORT and short_video_path.exists():
         short_url = upload_to_youtube(
             video_path=short_video_path,
             story_pkg=story_pkg,

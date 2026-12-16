@@ -19,6 +19,7 @@ from src.config import (
     TIKTOK_SIZE,
     VIDEO_FPS,
     YOUTUBE_SIZE,
+    YOUTUBE_UPLOAD_NORMAL,
 )
 from src.image_generator import SceneImages
 from src.story_generator import StoryPackage, StoryScene
@@ -634,19 +635,23 @@ def stitch_dual_videos(
         output_wav_path=AUDIO_DIR / f"episode_master_audio_{lang}.wav",
     )
 
-    print(f"      -> Rendering [{lang.upper()}] YouTube 16:9 video ({YOUTUBE_SIZE[0]}x{YOUTUBE_SIZE[1]})...")
-    youtube_video_path = _render_complete_video(
-        story_pkg=story_pkg,
-        scene_images=scene_images,
-        scene_audios=scene_audios,
-        target_size=YOUTUBE_SIZE,
-        output_filename=yt_filename,
-        use_vertical=False,
-        master_wav_path=master_wav_path,
-        scene_videos=scene_videos,
-    )
+    youtube_video_path: Path | None = None
+    if YOUTUBE_UPLOAD_NORMAL:
+        print(f"      -> Rendering [{lang.upper()}] YouTube 16:9 video ({YOUTUBE_SIZE[0]}x{YOUTUBE_SIZE[1]})...")
+        youtube_video_path = _render_complete_video(
+            story_pkg=story_pkg,
+            scene_images=scene_images,
+            scene_audios=scene_audios,
+            target_size=YOUTUBE_SIZE,
+            output_filename=yt_filename,
+            use_vertical=False,
+            master_wav_path=master_wav_path,
+            scene_videos=scene_videos,
+        )
+    else:
+        print(f"      -> Skipping [{lang.upper()}] 16:9 Normal video (YOUTUBE_UPLOAD_NORMAL=false; Shorts-only mode).")
 
-    print(f"      -> Rendering [{lang.upper()}] Vertical 9:16 video ({TIKTOK_SIZE[0]}x{TIKTOK_SIZE[1]})...")
+    print(f"      -> Rendering [{lang.upper()}] Vertical 9:16 Short/TikTok video ({TIKTOK_SIZE[0]}x{TIKTOK_SIZE[1]})...")
     tiktok_video_path = _render_complete_video(
         story_pkg=story_pkg,
         scene_images=scene_images,
@@ -660,8 +665,10 @@ def stitch_dual_videos(
 
     if lang == "en":
         legacy_path = OUTPUT_DIR / "final_story.mp4"
-        legacy_path.write_bytes(youtube_video_path.read_bytes())
+        src_for_legacy = youtube_video_path if youtube_video_path else tiktok_video_path
+        legacy_path.write_bytes(src_for_legacy.read_bytes())
 
-    print(f"      [{lang.upper()}] YouTube 16:9 video ready: {youtube_video_path}")
-    print(f"      [{lang.upper()}] Vertical 9:16 video ready: {tiktok_video_path}")
+    if youtube_video_path:
+        print(f"      [{lang.upper()}] YouTube 16:9 video ready: {youtube_video_path}")
+    print(f"      [{lang.upper()}] Vertical 9:16 Short/TikTok ready: {tiktok_video_path}")
     return youtube_video_path, tiktok_video_path

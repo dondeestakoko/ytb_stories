@@ -14,6 +14,7 @@ from src.config import (
     POLLINATIONS_API_KEY,
     POLLINATIONS_VIDEO_MODEL,
     VIDEOS_DIR,
+    YOUTUBE_UPLOAD_NORMAL,
 )
 from src.image_generator import SceneImages
 from src.story_generator import StoryPackage, StoryScene
@@ -42,10 +43,11 @@ def _build_animation_prompt(story_pkg: StoryPackage, scene: StoryScene) -> str:
     )[:480]
 
 
-def _upload_start_frame(image_path: Path, headers: dict) -> str:
-    """Uploads the 16:9 keyframe to media.pollinations.ai so Seedance can animate it as start_frame."""
+def _upload_start_frame(image_path: Path, headers: dict, vertical: bool = False) -> str:
+    """Uploads the keyframe (720x1280 for Shorts-only 9:16, or 1280x720 for 16:9) to media.pollinations.ai."""
+    target_dim = (720, 1280) if vertical else (1280, 720)
     with Image.open(image_path) as im:
-        rgb = im.convert("RGB").resize((1280, 720), Image.Resampling.LANCZOS)
+        rgb = im.convert("RGB").resize(target_dim, Image.Resampling.LANCZOS)
         buf = io.BytesIO()
         rgb.save(buf, format="JPEG", quality=92)
         jpg_bytes = buf.getvalue()
@@ -77,6 +79,7 @@ def _generate_pollinations_video_clip(
     start_frame_url: str,
     seed: int,
     headers: dict,
+    aspect_ratio: str = "9:16",
 ) -> bytes:
     """
     Calls Pollinations `/video/{prompt}` using `bytedance/seedance-1-pro-fast` with
@@ -86,7 +89,7 @@ def _generate_pollinations_video_clip(
     params = {
         "model": POLLINATIONS_VIDEO_MODEL,
         "duration": str(AI_VIDEO_CLIP_SECONDS),
-        "aspectRatio": "16:9",
+        "aspectRatio": aspect_ratio,
         "resolution": AI_VIDEO_RESOLUTION,
         "image": start_frame_url,
         "seed": str(seed),
@@ -164,11 +167,16 @@ def animate_scene_videos(
         "User-Agent": "YtbStoriesDisneyBot/2.0",
     }
 
-    img_map = {si.scene_number: si.youtube_16x9_path for si in scene_images}
+    vertical_only = not YOUTUBE_UPLOAD_NORMAL
+    aspect_ratio = "9:16" if vertical_only else "16:9"
+    img_map = {
+        si.scene_number: (si.tiktok_9x16_path if vertical_only else si.youtube_16x9_path)
+        for si in scene_images
+    }
     total = len(story_pkg.scenes)
     print(
         f"[2.5/5] Animating {total} scenes via Pollinations ({POLLINATIONS_VIDEO_MODEL}, "
-        f"{AI_VIDEO_CLIP_SECONDS}s @ {AI_VIDEO_RESOLUTION})..."
+        f"{AI_VIDEO_CLIP_SECONDS}s @ {AI_VIDEO_RESOLUTION}, {aspect_ratio})..."
     )
 
     animated_clips: Dict[int, Path] = {}
@@ -185,15 +193,16 @@ def animate_scene_videos(
         for attempt in range(3):
             try:
                 print(
-                    f"      Scene {scene.scene_number}/{total}: Uploading keyframe & animating "
+                    f"      Scene {scene.scene_number}/{total}: Uploading {aspect_ratio} keyframe & animating "
                     f"with {POLLINATIONS_VIDEO_MODEL} (attempt {attempt + 1}/3)..."
                 )
-                frame_url = _upload_start_frame(img_path, headers)
+                frame_url = _upload_start_frame(img_path, headers, vertical=vertical_only)
                 mp4_bytes = _generate_pollinations_video_clip(
                     prompt=anim_prompt,
                     start_frame_url=frame_url,
                     seed=seed,
                     headers=headers,
+                    aspect_ratio=aspect_ratio,
                 )
                 out_mp4.write_bytes(mp4_bytes)
                 animated_clips[scene.scene_number] = out_mp4
