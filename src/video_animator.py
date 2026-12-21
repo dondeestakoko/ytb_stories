@@ -13,6 +13,7 @@ from src.config import (
     ENABLE_AI_VIDEO,
     POLLINATIONS_API_KEY,
     POLLINATIONS_VIDEO_MODEL,
+    SEEDANCE_TEXT_TO_VIDEO,
     VIDEOS_DIR,
     YOUTUBE_UPLOAD_NORMAL,
 )
@@ -24,12 +25,45 @@ POLLINATIONS_VIDEO_BASE_URL = "https://gen.pollinations.ai/video"
 POLLINATIONS_JOBS_BASE_URL = "https://gen.pollinations.ai/v1/jobs"
 
 
-def _scene_seed(title: str, scene_number: int) -> int:
-    digest = hashlib.sha256(f"{title}:seedance:{scene_number}".encode("utf-8")).hexdigest()
+def _story_base_seed(title: str) -> int:
+    """Locks a consistent seed per episode so Seedance keeps the same Disney 3D visual style across scenes."""
+    digest = hashlib.sha256(f"{title}:disney_seedance".encode("utf-8")).hexdigest()
     return int(digest[:8], 16) % 900_000
 
 
-def _build_animation_prompt(story_pkg: StoryPackage, scene: StoryScene) -> str:
+def _build_disney_t2v_prompt(story_pkg: StoryPackage, scene: StoryScene) -> str:
+    """
+    Builds a rich, pure Text-to-Video Walt Disney / Pixar 3D animation prompt for Seedance
+    so Seedance generates the entire scene directly (no separate FLUX image step).
+    """
+    hero_dna = getattr(story_pkg, "hero_visual_anchor", "").strip().rstrip(".")
+    sidekick_dna = getattr(story_pkg, "sidekick_visual_anchor", "").strip().rstrip(".")
+    world = getattr(story_pkg, "world_visual_anchor", "").strip().rstrip(".")
+    action = scene.visual_prompt.strip().rstrip(".")
+    motion = getattr(scene, "motion_prompt", "").strip().rstrip(".")
+
+    parts = [
+        "Walt Disney Animation Studios and Pixar 3D animated movie scene",
+        action,
+    ]
+    if motion:
+        parts.append(f"Animation: {motion}")
+    if hero_dna and hero_dna[:20].lower() not in action.lower():
+        parts.append(hero_dna)
+    if sidekick_dna and sidekick_dna[:20].lower() not in action.lower():
+        parts.append(sidekick_dna)
+    if world and world[:20].lower() not in action.lower():
+        parts.append(f"Setting: {world}")
+
+    parts.append(
+        "adorable clean symmetrical Disney 3D faces, big expressive glossy eyes, "
+        "fluid Pixar character animation, bright sunny cinematic lighting, vibrant colors, "
+        "studio feature film quality, no text, no letters, no watermark"
+    )
+    return ", ".join(parts)[:780]
+
+
+def _build_i2v_motion_prompt(story_pkg: StoryPackage, scene: StoryScene) -> str:
     motion = getattr(scene, "motion_prompt", "").strip()
     if not motion:
         motion = (
@@ -44,7 +78,7 @@ def _build_animation_prompt(story_pkg: StoryPackage, scene: StoryScene) -> str:
 
 
 def _upload_start_frame(image_path: Path, headers: dict, vertical: bool = False) -> str:
-    """Uploads the keyframe (720x1280 for Shorts-only 9:16, or 1280x720 for 16:9) to media.pollinations.ai."""
+    """Uploads an optional keyframe to media.pollinations.ai when I2V mode is enabled."""
     target_dim = (720, 1280) if vertical else (1280, 720)
     with Image.open(image_path) as im:
         rgb = im.convert("RGB").resize(target_dim, Image.Resampling.LANCZOS)
@@ -76,14 +110,15 @@ def _upload_start_frame(image_path: Path, headers: dict, vertical: bool = False)
 
 def _generate_pollinations_video_clip(
     prompt: str,
-    start_frame_url: str,
     seed: int,
     headers: dict,
     aspect_ratio: str = "9:16",
+    start_frame_url: str | None = None,
 ) -> bytes:
     """
     Calls Pollinations `/video/{prompt}` using `bytedance/seedance-1-pro-fast` with
     `Prefer: respond-async` so long generations poll cleanly without HTTP timeouts.
+    Supports both pure Text-to-Video (`start_frame_url=None`) and Image-to-Video.
     """
     encoded_prompt = urllib.parse.quote(prompt, safe="")
     params = {
@@ -91,19 +126,16 @@ def _generate_pollinations_video_clip(
         "duration": str(AI_VIDEO_CLIP_SECONDS),
         "aspectRatio": aspect_ratio,
         "resolution": AI_VIDEO_RESOLUTION,
-        "image": start_frame_url,
         "seed": str(seed),
     }
-    url = f"{POLLINATIONS_VIDEO_BASE_URL}/{encoded_prompt}?{urllib.parse.urlencode(params)}"
+    if start_frame_url:
+        params["image"] = start_frame_url
 
-    req_headers = {
-        **headers,
-        "Prefer": "respond-async",
-    }
+    url = f"{POLLINATIONS_VIDEO_BASE_URL}/{encoded_prompt}?{urllib.parse.urlencode(params)}"
+    req_headers = {**headers, "Prefer": "respond-async"}
 
     resp = requests.get(url, headers=req_headers, timeout=180)
 
-    # Cached or fast synchronous completion
     if resp.status_code == 200 and len(resp.content) > 16384:
         return resp.content
 
@@ -122,7 +154,6 @@ def _generate_pollinations_video_clip(
     if not job_id:
         raise RuntimeError(f"Pollinations async response missing job id: {job_data}")
 
-    # Poll GET /v1/jobs/{id} until succeeded or failed (up to 6 minutes)
     poll_url = f"{POLLINATIONS_JOBS_BASE_URL}/{job_id}"
     deadline = time.time() + 360
     while time.time() < deadline:
@@ -147,11 +178,13 @@ def _generate_pollinations_video_clip(
 
 def animate_scene_videos(
     story_pkg: StoryPackage,
-    scene_images: List[SceneImages],
+    scene_images: List[SceneImages] | None = None,
 ) -> Dict[int, Path]:
     """
-    Animates every Disney/Pixar scene keyframe into a real moving `.mp4` cartoon clip
-    using Pollinations (`bytedance/seedance-1-pro-fast`, 5s 720p ~$0.105/clip).
+    Generates all scene clips directly with Seedance (`bytedance/seedance-1-pro-fast`)
+    in Walt Disney / Pixar 3D animated movie style!
+    - When `SEEDANCE_TEXT_TO_VIDEO=true` (default): 100% pure Seedance Text-to-Video (no FLUX images!).
+    - When `SEEDANCE_TEXT_TO_VIDEO=false`: Image-to-Video using `scene_images` as start frames.
     """
     if not ENABLE_AI_VIDEO:
         print("[2.5/5] AI Video Animation disabled (ENABLE_AI_VIDEO=false).")
@@ -169,48 +202,57 @@ def animate_scene_videos(
 
     vertical_only = not YOUTUBE_UPLOAD_NORMAL
     aspect_ratio = "9:16" if vertical_only else "16:9"
+    use_t2v = SEEDANCE_TEXT_TO_VIDEO or not scene_images
+
     img_map = {
         si.scene_number: (si.tiktok_9x16_path if vertical_only else si.youtube_16x9_path)
-        for si in scene_images
+        for si in (scene_images or [])
     }
+
+    base_seed = _story_base_seed(story_pkg.title)
     total = len(story_pkg.scenes)
+    mode_label = "Pure Seedance Disney Text-to-Video" if use_t2v else "Seedance Image-to-Video"
     print(
-        f"[2.5/5] Animating {total} scenes via Pollinations ({POLLINATIONS_VIDEO_MODEL}, "
-        f"{AI_VIDEO_CLIP_SECONDS}s @ {AI_VIDEO_RESOLUTION}, {aspect_ratio})..."
+        f"[2/5] Generating {total} Disney 3D cartoon video scenes via {mode_label} "
+        f"({POLLINATIONS_VIDEO_MODEL}, {AI_VIDEO_CLIP_SECONDS}s @ {AI_VIDEO_RESOLUTION}, {aspect_ratio})..."
     )
 
     animated_clips: Dict[int, Path] = {}
     for scene in story_pkg.scenes:
-        img_path = img_map.get(scene.scene_number)
-        if not img_path or not img_path.exists():
-            continue
-
         out_mp4 = VIDEOS_DIR / f"scene_{scene.scene_number}_animated.mp4"
-        seed = _scene_seed(story_pkg.title, scene.scene_number)
-        anim_prompt = _build_animation_prompt(story_pkg, scene)
+        seed = base_seed + (scene.scene_number * 17)
+        prompt = (
+            _build_disney_t2v_prompt(story_pkg, scene)
+            if use_t2v
+            else _build_i2v_motion_prompt(story_pkg, scene)
+        )
 
         last_err: Exception | None = None
         for attempt in range(3):
             try:
+                frame_url: str | None = None
+                if not use_t2v:
+                    img_path = img_map.get(scene.scene_number)
+                    if img_path and img_path.exists():
+                        frame_url = _upload_start_frame(img_path, headers, vertical=vertical_only)
+
                 print(
-                    f"      Scene {scene.scene_number}/{total}: Uploading {aspect_ratio} keyframe & animating "
-                    f"with {POLLINATIONS_VIDEO_MODEL} (attempt {attempt + 1}/3)..."
+                    f"      Scene {scene.scene_number}/{total}: Generating {aspect_ratio} Disney video "
+                    f"with {POLLINATIONS_VIDEO_MODEL} (seed={seed}, attempt {attempt + 1}/3)..."
                 )
-                frame_url = _upload_start_frame(img_path, headers, vertical=vertical_only)
                 mp4_bytes = _generate_pollinations_video_clip(
-                    prompt=anim_prompt,
-                    start_frame_url=frame_url,
+                    prompt=prompt,
                     seed=seed,
                     headers=headers,
                     aspect_ratio=aspect_ratio,
+                    start_frame_url=frame_url,
                 )
                 out_mp4.write_bytes(mp4_bytes)
                 animated_clips[scene.scene_number] = out_mp4
-                print(f"        -> Animated clip saved: {out_mp4.name} ({len(mp4_bytes) // 1024} KB)")
+                print(f"        -> Seedance clip saved: {out_mp4.name} ({len(mp4_bytes) // 1024} KB)")
                 last_err = None
                 break
             except PermissionError:
-                # Paid balance / key permission issue — fail fast with clear message
                 raise
             except Exception as exc:
                 last_err = exc
@@ -219,7 +261,7 @@ def animate_scene_videos(
                 time.sleep(wait_sec)
 
         if last_err is not None:
-            print(f"      [Warning] Scene {scene.scene_number} animation failed ({last_err}); using smooth camera fallback.")
+            raise RuntimeError(f"Seedance failed on scene {scene.scene_number}: {last_err}")
 
-    print(f"      Animated {len(animated_clips)}/{total} scenes into real Seedance cartoon clips.")
+    print(f"      All {len(animated_clips)}/{total} scenes generated 100% with Seedance!")
     return animated_clips

@@ -172,6 +172,7 @@ jobs:
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           POLLINATIONS_IMAGE_MODEL: black-forest-labs/flux.1-schnell
           ENABLE_AI_VIDEO: 'true'
+          SEEDANCE_TEXT_TO_VIDEO: 'true'
           POLLINATIONS_VIDEO_MODEL: bytedance/seedance-1-pro-fast
           AI_VIDEO_CLIP_SECONDS: '5'
           AI_VIDEO_RESOLUTION: 720p

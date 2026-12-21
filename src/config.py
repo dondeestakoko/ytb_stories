@@ -58,6 +58,7 @@ YOUTUBE_SIZE = (1920, 1080)  # Horizontal 16:9 for YouTube
 TIKTOK_SIZE = (1080, 1920)   # Vertical 9:16 for TikTok
 BURN_SUBTITLES = os.getenv("BURN_SUBTITLES", "true").strip().lower() == "true"
 ENABLE_AI_VIDEO = os.getenv("ENABLE_AI_VIDEO", "true").strip().lower() == "true"
+SEEDANCE_TEXT_TO_VIDEO = os.getenv("SEEDANCE_TEXT_TO_VIDEO", "true").strip().lower() == "true"
 POLLINATIONS_VIDEO_MODEL = os.getenv(
     "POLLINATIONS_VIDEO_MODEL", "bytedance/seedance-1-pro-fast"
 ).strip()

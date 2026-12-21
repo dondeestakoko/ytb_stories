@@ -5,9 +5,11 @@ from pathlib import Path
 from PIL import Image
 
 from src.config import (
+    ENABLE_AI_VIDEO,
     IMAGES_16X9_DIR,
     IMAGES_9X16_DIR,
     OUTPUT_DIR,
+    SEEDANCE_TEXT_TO_VIDEO,
     STORY_LANGUAGES,
     TIKTOK_SIZE,
     YOUTUBE_CLIENT_ID,
@@ -303,10 +305,14 @@ def main() -> int:
                 record_history=not args.skip_upload,
             )
 
-        # Step 2: Generate 8x Disney/Pixar 3D cartoon keyframes (adapted to 16:9 & 9:16)
-        scene_images = generate_scene_images(story_pkg)
+        # Step 2: Generate visuals — skip FLUX images when pure Seedance Text-to-Video is enabled
+        if ENABLE_AI_VIDEO and SEEDANCE_TEXT_TO_VIDEO:
+            print("[2/5] Pure Seedance Disney Text-to-Video enabled — skipping separate FLUX image generation.")
+            scene_images = []
+        else:
+            scene_images = generate_scene_images(story_pkg)
 
-    # Step 2.5: Animate each scene keyframe into a real moving Seedance cartoon MP4 clip
+    # Generate all 8 Disney 3D animated scene clips directly with Seedance
     scene_videos = animate_scene_videos(story_pkg=story_pkg, scene_images=scene_images)
 
     # Step 3 & 4: Synthesize multi-character cartoon voices + stitch 16:9 & 9:16 animated videos with music & SFX
